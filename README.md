@@ -4,12 +4,12 @@
 > This folder is a [suede](https://github.com/pmalacho-mit/suede) dependency.
 
 A FastAPI backend for a live, interactive drawing installation. Phones submit
-sketches → a human curator moderates and merges them with AI image models → the
-merged drawing is vectorized into pen strokes → physical **Doodlebot** robots
-poll the server and draw the result onto a shared physical canvas without
-overlapping each other.
+sketches → an admin approves them → approved sketches are grouped into trios and
+merged by an AI image model → the merged drawing is vectorized into pen strokes →
+an admin approves the strokes → physical **Doodlebot** robots poll the server and
+draw the result onto a shared physical canvas without overlapping each other.
 
-The server is the single source of truth: it owns the moderation queue, the AI
+The server is the single source of truth: it owns the moderation gate, the AI
 combine step, the vectorizer, and a live model of every physical canvas
 (including per-region occupancy so two robots never draw over each other).
 
@@ -18,105 +18,78 @@ combine step, the vectorizer, and a live model of every physical canvas
 ## The big picture
 
 ```
- PHONE (/)                 CURATOR (/gallery)              BIG SCREEN (/display)
-   │ draw/text                │ moderate + combine             │ shows approved art
-   ▼                          ▼                                ▲
- POST /api/submit   ──▶  pending/  ──approve──▶  sketches/  ──▶│ (via SSE)
-                                                    │
-                                                    │ POST /api/combine (2–4 sketches)
-                                                    ▼
-                                          OpenAI / Gemini image model
-                                                    │
-                                                    ▼  combined/  (a single merged line drawing)
-                                                    │
-                                          POST /vectorize  (image → arc/line/spin commands)
-                                                    │
-                                                    ▼
-                                          robots coordinator (queue + placement)
-                                                    │  POST /api/robots/checkin (~1 Hz)
-                                                    ▼
-                                          DOODLEBOTS draw on the physical canvas
+ PHONE (client)                       ADMIN (client)
+   │ GET /client, POST /sketch          │ GET /admin/events (SSE)
+   │ GET /events?client=… (SSE)         │ POST /admin/sketch, /admin/vectorization
+   ▼                                    ▼
+ sketch ──admin approves──▶ grouped into a trio (per session)
+                                        │
+                                        ▼  OpenAI image model (COMBINE_MODEL)
+                                   combined drawing
+                                        │
+                                        ▼  vectorize (image → line/arc/spin commands)
+                       admin approves vectorization ──▶ sent to every trio member
+                                        │
+                                        ▼
+                          robots coordinator (queue + placement)
+                                        │  POST /api/robots/checkin (~1 Hz)
+                                        ▼
+                          DOODLEBOTS draw on the physical canvas
 ```
 
-Every state change is pushed to browsers over a single **Server-Sent Events**
-stream (`GET /stream`), so all three pages stay live without polling.
+Sessions named with the `V2_AUTO_SESSION_PREFIX` prefix (default `auto`) skip the
+admin: sketches are approved on submission and the vectorization with the fewest
+commands is picked automatically.
 
 ---
 
-## Request flow & modules
+## Modules
 
-`app.py` is the entry point: it builds the `FastAPI` app, adds CORS (locked to
-`https://mitmedialab.github.io`), and mounts one `APIRouter` per feature module.
-Each module below is self-contained and owns its own routes.
+`app.py` is the entry point: it builds the `FastAPI` app, adds CORS, and mounts
+the routers of `pages.py`, `robots.py` and `v2.py`.
 
 | Module | Responsibility | Key endpoints |
 |---|---|---|
-| `pages.py` | Serves the 3 HTML front-ends (fetched from `STATIC_HOST`, cached on disk) | `GET /`, `/gallery`, `/display`, `*/static/bust` |
-| `stream.py` | SSE subscription endpoint | `GET /stream` |
-| `submit.py` | Phone posts a drawing/text sketch → `pending/` | `POST /api/submit` |
-| `moderation.py` | Curator lists / approves / rejects pending sketches | `GET /api/pending`, `POST /api/pending/{f}/approve`, `/reject` |
-| `sketches.py` | Approved sketches: list, delete, broadcast selection | `GET /api/sketches`, `DELETE …`, `POST /api/select` |
-| `models.py` | Lists image models whose provider key is configured | `GET /api/models` |
-| `presets.py` | List / save prompt presets | `GET /api/presets`, `POST /api/presets` |
-| `combine.py` | Merges 2–4 sketches via image model(s) → `combined/` | `POST /api/combine` |
-| `vectorize.py` | Image → robot drawing commands (+ comparison SVG) | `POST /vectorize` |
+| `v2.py` | Sketch intake, moderation, trio grouping, combine → vectorize pipeline, client + admin SSE | `GET /client`, `POST /sketch`, `GET /resource/{id}`, `GET /events`, `/events/all`, `/admin/*` |
 | `robots.py` | Robot polling protocol, job queue, placement coordinator | `GET/POST /api/robots/*`, `POST /api/robots/checkin` |
+| `pages.py` | Serves front-end pages (fetched from `STATIC_HOST`, cached on disk) | `GET /`, `/admin`, `/robots`, …, `/static/bust` |
 
-Shared infrastructure (no routes):
+Shared code (no routes):
 
-- **`config.py`** — env vars (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ADMIN_TOKEN`,
-  `STATIC_HOST`), on-disk data dirs (`pending/`, `sketches/`, `combined/`,
-  `static/`), the model registry (`MODELS`), and built-in prompt presets.
-- **`common.py`** — shared types, auth (`require_admin`), preset persistence, and
-  the **SSE broadcast broker** (`broadcast`, `add_listener`, `remove_listener`).
-- **`llms.py`** — lazily-constructed singleton OpenAI / Gemini API clients.
+- **`config.py`** — env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, `STATIC_HOST`) and
+  the `static/` page cache dir.
+- **`common.py`** — admin auth (`require_admin`) and `SuccessResponse`.
+- **`storage.py`** — S3 storage for sketch and vectorization images.
+- **`combine.py`** — `Combine.openai_s3`, the call that merges a trio into one image.
+- **`llms.py`** — the lazily-constructed OpenAI client.
+- **`vectorize.py`** — `run_vectorization`, image → drawing commands.
+- **`svg.py`** — renders drawing commands to SVG.
 - **`canvas.py`** — the geometry/occupancy/placement engine (see below).
 
 ---
 
 ## State & persistence
 
-There is **no database**. State lives in two places:
+There is **no database**. State lives in three places:
 
-1. **The filesystem** — each sketch is a `.png` plus a sibling `.json` metadata
-   file (`phoneId`, `phoneColor`, `kind`, `created`, `status`). Approval simply
-   *moves* the pair from `pending/` to `sketches/`. Combined outputs land in
-   `combined/`. Custom presets persist to `presets.json`. These dirs are
-   bind-mounted as Docker volumes so they survive restarts.
-2. **In-memory** — the SSE listener list (`common.py`) and the robot
-   coordinator's placed drawings + job queue (`robots.py`). These reset on
-   restart, which is fine: they model the *current* live session. (Drawings can be
-   loaded back with `POST /api/robots/canvases`; their space is reserved from the
-   next placement on.)
+1. **S3** (`storage.py`) — sketch PNGs, vectorization SVGs and combined images.
+   `GET /resource/{id}` redirects to a presigned S3 URL.
+2. **Local disk** under `V2_DATA_DIR` (default `v2_data/`) — one JSON file per
+   sketch (its state and event log), the active session tokens, and the gallery
+   history cutoff. On startup `v2.py` rebuilds its state from these plus the S3
+   listing, so the server **needs S3 credentials to start**.
+3. **In-memory** — SSE subscribers, pending approvals, and the robot
+   coordinator's placed drawings + job queue (`robots.py`). The robot state
+   resets on restart, which is fine: it models the *current* live session.
+   (Drawings can be loaded back with `POST /api/robots/canvases`; their space is
+   reserved from the next placement on.)
 
 ### Auth
 
-Mutating/admin endpoints call `require_admin(req)`, which checks an
-`X-Admin-Token` header **or** `?token=` query param against `ADMIN_TOKEN`.
-Public (no-auth) endpoints are intentionally limited to the page loads,
-`/api/submit`, `/api/sketches` (display needs it), `/api/models`, `/stream`, and
-the robot endpoints `GET /api/robots/markers` + `POST /api/robots/checkin`
-(the bots have no token).
-
-### Real-time events (SSE)
-
-`broadcast(event, payload)` fan-outs a typed event to every connected browser.
-Each listener is a bounded `queue.Queue` (max 50 msgs); a client that falls
-behind is dropped rather than blocking the broker. Events:
-`new_pending`, `approved_sketch`, `deleted_sketch`, `selection_changed`,
-`combining`, `combined`. The stream sends a `: ping` keep-alive every 25 s.
-
----
-
-## The combine step (`combine.py`)
-
-Takes 2–4 approved filenames, a prompt (explicit `prompt` > named `preset` >
-fallback), and one or more model IDs. For each model it dispatches to the right
-provider helper (`Combine.openai` uses the images-edit API; `Combine.gemini`
-uses `generate_content` with `IMAGE` modality), saves the resulting PNG to
-`combined/`, and returns the base64 image. Blocking provider calls are pushed to
-threads via `asyncio.to_thread`. `models.py` only advertises a model if its
-provider's API key is set.
+Admin endpoints call `require_admin(req)`, which checks an `X-Admin-Token`
+header **or** `?token=` query param against `ADMIN_TOKEN`. The phone-facing v2
+routes, page loads, `GET /api/robots/markers` and `POST /api/robots/checkin`
+(the bots have no token) are public.
 
 ---
 
@@ -198,14 +171,14 @@ hashes for a newer
 
 ## The vectorizer (`vectorize.py`)
 
-`POST /vectorize` accepts an uploaded image and runs it through
+`run_vectorization` runs an image through
 [`arcline_vectorize`](https://github.com/pmalacho-mit/suede.doodlebot-vectorize),
 a Rust (PyO3) port of the original Python `arc_line_vectorization_suede`
 pipeline (skeletonize → segment → graph → low/high-geometry vectorize → route
 optimize). It returns two command lists — `low_geometry` (consolidated) and
-`high_geometry` — plus a side-by-side comparison `svg`. These `DrawingCommand`s
-(`line`/`spin`/`arc`, discriminated union) are exactly what `robots.py` consumes,
-closing the loop from pixels to pen strokes.
+`high_geometry` — plus comparison SVGs. These `DrawingCommand`s
+(`line`/`spin`/`arc`) are what `robots.py` consumes, closing the loop from pixels
+to pen strokes.
 
 The extension isn't on PyPI: `pyproject.toml` pins each platform's prebuilt
 wheel (Linux x86_64/aarch64, macOS) by release URL + sha256, so the Docker build
@@ -232,15 +205,15 @@ dir as a module (`python -m server.app`), binding `0.0.0.0:5000`.
 ```
 
 The container publishes host **5001 → container 5000** (macOS AirPlay squats on
-5000). Env vars (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ADMIN_TOKEN`,
-`STATIC_HOST`) are read from the host; `ADMIN_TOKEN` defaults to `test` if unset.
-`combined/`, `pending/`, `sketches/`, and `presets.json` are bind-mounted for
-persistence.
+5000). Env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, `STATIC_HOST`, and the S3
+settings `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`)
+are read from the host; `ADMIN_TOKEN` defaults to `test` if unset. `v2_data/` is
+bind-mounted for persistence.
 
 ### Front-end pages
 
 The HTML is **not** shipped with the server. On first request, `pages.py` fetches
-each page (`draw.html`, `gallery.html`, `display.html`) from `STATIC_HOST` and
+each page (`index.html`, `admin.html`, …) from `STATIC_HOST` and
 caches it on disk. After redeploying the front-end, clear the cache with
 `POST /static/bust` (or just visit `/static/bust?token=<ADMIN_TOKEN>` in a
 browser).

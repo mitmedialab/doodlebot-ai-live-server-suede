@@ -1,30 +1,15 @@
 #!/usr/bin/env python3
 """
-Sketch Server
-  /          -> phone drawing/text interface
-  /gallery   -> curator: moderation queue + combine
-  /display   -> big screen: approved sketches only
-  /stream    -> SSE event stream
+Sketch Server: mounts the v2 routes (v2.py), the robot coordinator
+(robots.py), and the cached front-end pages (pages.py).
 """
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
-from .config import ADMIN_TOKEN, OPENAI_API_KEY, GEMINI_API_KEY
-from . import (
-    pages,
-    stream,
-    submit,
-    moderation,
-    sketches,
-    models,
-    presets,
-    combine,
-    vectorize,
-    robots,
-    v2,
-)
+from .config import ADMIN_TOKEN, OPENAI_API_KEY
+from . import pages, robots, v2
 
 app = FastAPI()
 
@@ -36,19 +21,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (
-    pages,
-    stream,
-    submit,
-    moderation,
-    sketches,
-    models,
-    presets,
-    combine,
-    vectorize,
-    robots,
-    v2,
-):
+for module in (pages, robots, v2):
     app.include_router(module.router)
 
 
@@ -56,15 +29,12 @@ if __name__ == "__main__":
     print("=" * 60)
     print("  Sketch Server")
     print("=" * 60)
-    print("  Draw page    : http://localhost:5000/")
-    print("  Gallery page : http://localhost:5000/gallery")
-    print("  Display page : http://localhost:5000/display")
+    print("  Server       : http://localhost:5000/")
     if ADMIN_TOKEN == "test":
         print("  ⚠  WARNING: Using default ADMIN_TOKEN!")
     else:
         print(f"  Admin token  : {ADMIN_TOKEN}")
     print(f"  OpenAI key   : {'set ✓' if OPENAI_API_KEY else 'NOT SET ✗'}")
-    print(f"  Gemini key   : {'set ✓' if GEMINI_API_KEY else 'NOT SET ✗'}")
     print("=" * 60)
 
     print()
