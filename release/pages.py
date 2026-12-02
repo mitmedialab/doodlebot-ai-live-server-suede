@@ -1,4 +1,5 @@
-"""Static HTML pages: phone drawing UI, curator gallery, big-screen display.
+"""Front-end pages built by doodlebot-ai-live-client-suede: phone UI, admin,
+gallery, robots, viewer.
 
 The HTML files are not shipped with the server. On the first request for a page
 we fetch it from STATIC_HOST, cache it under STATIC_DIR, and serve the local copy
@@ -39,24 +40,9 @@ async def draw_page() -> FileResponse:
     return await _serve("index.html")
 
 
-@router.get("/old")
-async def old_page() -> FileResponse:
-    return await _serve("old.html")
-
-
 @router.get("/gallery")
 async def gallery_page() -> FileResponse:
     return await _serve("gallery.html")
-
-
-@router.get("/display")
-async def display_page() -> FileResponse:
-    return await _serve("display.html")
-
-
-@router.get("/vectorization")
-async def vectorization_page() -> FileResponse:
-    return await _serve("vectorization.html")
 
 
 @router.get("/robots")
@@ -72,11 +58,6 @@ async def viewer_page() -> FileResponse:
 @router.get("/admin")
 async def admin_page() -> FileResponse:
     return await _serve("admin.html")
-
-
-@router.get("/robot.png")
-async def robot_image() -> FileResponse:
-    return await _serve("robot.png")
 
 
 @router.get("/full.png")
