@@ -2,9 +2,7 @@
 **/*.png
 **/*.gif
 **/__pycache__
-pending
-combined
-sketches
 static
+v2_data
 tests/output
 tests/*.log

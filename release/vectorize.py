@@ -1,3 +1,5 @@
+"""Image -> robot drawing commands, via the Rust arc/line vectorizer."""
+
 from .svg import DrawingCommand
 
 # Rust port of the arc/line vectorizer (formerly the vendored
@@ -6,17 +8,9 @@ from .svg import DrawingCommand
 # https://github.com/pmalacho-mit/suede.doodlebot-vectorize
 import arcline_vectorize
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
-
 import numpy as np
-from PIL import Image
 
-import asyncio
-from functools import wraps
-import io
 from typing import TypedDict, cast
-
-router = APIRouter()
 
 
 class VectorizationResult(TypedDict):
@@ -64,46 +58,3 @@ def run_vectorization(image_array: np.ndarray) -> VectorizationResult:
         VectorizationResult,
         arcline_vectorize.vectorize(rgba.tobytes(), w, h, has_alpha),
     )
-
-
-class VectorizationError(Exception):
-    """Custom exception for vectorization errors"""
-
-    pass
-
-
-def handle_errors(func):
-    """Decorator for error handling"""
-
-    @wraps(func)
-    async def wrapper(*args, **kwargs):
-        try:
-            return await func(*args, **kwargs)
-        except VectorizationError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        except Exception as e:
-            raise HTTPException(
-                status_code=500, detail=f"Internal server error: {str(e)}"
-            )
-
-    return wrapper
-
-
-@router.post("/vectorize")
-@handle_errors
-async def vectorize_endpoint(image_file: UploadFile = File(...)):
-    """Vectorize an uploaded image into robot drawing commands.
-
-    Returns the low-geometry consolidated commands, the high-geometry
-    commands, and a side-by-side comparison SVG of the two.
-    """
-    image_bytes = await image_file.read()
-    if not image_bytes:
-        raise VectorizationError("Empty image upload")
-    try:
-        pil_image = Image.open(io.BytesIO(image_bytes))
-        pil_image.load()
-    except Exception as e:
-        raise VectorizationError(f"Could not decode image: {e}")
-    image_array = np.asarray(pil_image)
-    return await asyncio.to_thread(run_vectorization, image_array)
