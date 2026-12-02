@@ -56,9 +56,9 @@ if __name__ == "__main__":
     print("=" * 60)
     print("  Sketch Server")
     print("=" * 60)
-    print(f"  Draw page    : http://localhost:5000/")
-    print(f"  Gallery page : http://localhost:5000/gallery")
-    print(f"  Display page : http://localhost:5000/display")
+    print("  Draw page    : http://localhost:5000/")
+    print("  Gallery page : http://localhost:5000/gallery")
+    print("  Display page : http://localhost:5000/display")
     if ADMIN_TOKEN == "test":
         print("  ⚠  WARNING: Using default ADMIN_TOKEN!")
     else:

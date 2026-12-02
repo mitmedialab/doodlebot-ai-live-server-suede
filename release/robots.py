@@ -46,7 +46,6 @@ from typing import (
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, TypeAdapter
 
-from dataclasses import replace
 
 from . import canvas as canvas_engine
 from .canvas import (

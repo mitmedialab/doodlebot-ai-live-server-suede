@@ -9,7 +9,6 @@ from pydantic import BaseModel
 from .config import PRESETS_FILE, ADMIN_TOKEN, PROMPT_PRESETS
 
 Kind: TypeAlias = Literal["drawing", "text"]
-Provider: TypeAlias = Literal["openai", "gemini"]
 
 
 def load_presets() -> dict[str, str]:
