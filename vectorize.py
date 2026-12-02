@@ -7,7 +7,6 @@ from .svg import DrawingCommand
 import arcline_vectorize
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 
 import numpy as np
 from PIL import Image
