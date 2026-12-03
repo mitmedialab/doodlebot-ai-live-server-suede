@@ -104,6 +104,14 @@ _FAKE_STORAGE = FakeStorage()
 storage_mod.storage = _FAKE_STORAGE
 
 import release.v2 as v2  # noqa: E402
+
+# v2 is a package: tunables are bound into the submodule that uses them, so a
+# test that changes one must change it on that submodule, not on the package.
+import release.v2.config as v2_config  # noqa: E402
+import release.v2.core as v2_core  # noqa: E402
+import release.v2.drawing as v2_drawing  # noqa: E402
+import release.v2.retry as v2_retry  # noqa: E402
+import release.v2.routes as v2_routes  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
@@ -117,11 +125,11 @@ from release.robots import (  # noqa: E402
     coordinator,
 )
 
-# The manager was built against real S3 during import; point it (and its
-# module-level `storage` handle) at the fake so every code path uses the stub.
-v2.storage = _FAKE_STORAGE
+# release.storage.storage was swapped for the fake above, before release.v2 was
+# imported, so every v2 submodule's `storage` handle already points at the stub.
+assert v2_core.storage is _FAKE_STORAGE
 # Shorten the SSE heartbeat so admin-feed reads never stall for the full 15s.
-v2.HEARTBEAT = 0.5
+v2_routes.HEARTBEAT = 0.5
 
 TOKEN = os.environ["ADMIN_TOKEN"]
 
@@ -182,7 +190,7 @@ def _fake_openai_s3(model_id, images, prompt):  # noqa: ANN001
             _INFLIGHT -= 1
 
 
-v2.Combine.openai_s3 = staticmethod(_fake_openai_s3)
+v2_core.Combine.openai_s3 = staticmethod(_fake_openai_s3)
 
 
 # --- helpers ---------------------------------------------------------------
@@ -486,7 +494,7 @@ def test_two_options_offered_then_chosen_to_robot(client: TestClient) -> None:
     stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(pending.id, "image/svg+xml")]
     from release.robots import parse_commands  # local import: typed models
 
-    assert stored.decode("utf-8") == v2._render_commands_svg(parse_commands(chosen))
+    assert stored.decode("utf-8") == v2_drawing._render_commands_svg(parse_commands(chosen))
 
 
 def test_admin_trims_chosen_option(client: TestClient) -> None:
@@ -520,9 +528,9 @@ def test_admin_trims_chosen_option(client: TestClient) -> None:
     stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(pending.id, "image/svg+xml")]
     from release.robots import parse_commands  # local import: typed models
 
-    assert stored.decode("utf-8") == v2._render_commands_svg(parse_commands(trimmed))
+    assert stored.decode("utf-8") == v2_drawing._render_commands_svg(parse_commands(trimmed))
     for option in pending.command_options:
-        assert stored.decode("utf-8") != v2._render_commands_svg(option)
+        assert stored.decode("utf-8") != v2_drawing._render_commands_svg(option)
 
     # A second admin resolving the same vectorization — even with different
     # commands — is an idempotent no-op: 200, and the first choice's SVG stands.
@@ -550,7 +558,7 @@ def test_combine_concurrency_is_bounded(client: TestClient) -> None:
 
     # Rebuild the gate with a limit of 1 so even a single trio's two option-
     # combines (launched together via asyncio.gather) must run one at a time.
-    v2.MAX_CONCURRENT_COMBINES = 1
+    v2_core.MAX_CONCURRENT_COMBINES = 1
     v2.manager._combine_gate_sem = None
     v2.manager._combine_gate_loop = None
     _PEAK_INFLIGHT = 0
@@ -565,7 +573,7 @@ def test_combine_concurrency_is_bounded(client: TestClient) -> None:
     assert _PEAK_INFLIGHT == 1, f"gate breached: {_PEAK_INFLIGHT} combines in flight"
 
     # Restore the default for any later work in this process.
-    v2.MAX_CONCURRENT_COMBINES = 5
+    v2_core.MAX_CONCURRENT_COMBINES = 5
     v2.manager._combine_gate_sem = None
     v2.manager._combine_gate_loop = None
 
@@ -578,7 +586,7 @@ class _FakeRateLimit(Exception):
 
 def test_combine_retries_on_rate_limit(client: TestClient) -> None:
     # Wrap the combine stub so the first call 429s once, then delegates normally.
-    base_stub = v2.Combine.openai_s3
+    base_stub = v2_core.Combine.openai_s3
     budget = {"raises": 1}
     lock = __import__("threading").Lock()
 
@@ -589,8 +597,8 @@ def test_combine_retries_on_rate_limit(client: TestClient) -> None:
                 raise _FakeRateLimit("rate limited")
         return base_stub(model_id, images, prompt)
 
-    v2.Combine.openai_s3 = staticmethod(flaky)
-    v2.COMBINE_BACKOFF_BASE, v2.COMBINE_BACKOFF_MAX = 0.01, 0.02  # keep the test fast
+    v2_core.Combine.openai_s3 = staticmethod(flaky)
+    v2_retry.COMBINE_BACKOFF_BASE, v2_retry.COMBINE_BACKOFF_MAX = 0.01, 0.02  # keep the test fast
     try:
         trio = _make_trio(client, seeds=[61, 62, 63])
         pending = _wait_until(lambda: _pending_vec_for(trio), timeout=10.0)
@@ -600,8 +608,8 @@ def test_combine_retries_on_rate_limit(client: TestClient) -> None:
         assert pending is not None, "retry-with-backoff failed to recover the combine"
         assert len(pending.command_options) == 2
     finally:
-        v2.Combine.openai_s3 = staticmethod(base_stub)
-        v2.COMBINE_BACKOFF_BASE, v2.COMBINE_BACKOFF_MAX = 1.0, 30.0
+        v2_core.Combine.openai_s3 = staticmethod(base_stub)
+        v2_retry.COMBINE_BACKOFF_BASE, v2_retry.COMBINE_BACKOFF_MAX = 1.0, 30.0
 
 
 def test_sketch_payload_carries_submitter_stats(client: TestClient) -> None:
@@ -715,7 +723,7 @@ def test_admin_configures_sessions(client: TestClient) -> None:
         assert stale.json()["status"] == "inactive session"
 
         # Config is durable: a freshly-constructed manager reloads it from disk.
-        assert v2.Manager().get_active_sessions() == ["room-1", "room-2"]
+        assert v2_core.Manager().get_active_sessions() == ["room-1", "room-2"]
     finally:
         # Restore the shared bootstrap session for any other scenario.
         v2.manager.set_active_sessions([SESSION])
@@ -785,7 +793,7 @@ def test_gallery_history_clear_is_admin_gated_and_durable(client: TestClient) ->
     # sketch is suppressed from the gallery backlog; the post-clear one re-seeds.
     # Both per-sketch metas stay on disk (so per-client replay is unaffected) —
     # only the gallery history respects the cutoff.
-    reloaded = v2.Manager()
+    reloaded = v2_core.Manager()
     replayed_ids = {json.loads(frame)["sketch"] for frame in reloaded._all_history}
     assert sid_pre not in replayed_ids
     assert sid_post in replayed_ids
@@ -860,8 +868,8 @@ def _with_sessions(*extra: str):
 def test_stale_pair_topped_up_from_same_session(client: TestClient) -> None:
     room = "fill-room"
     _with_sessions(room)
-    saved = v2.TRIO_FILL_AFTER
-    v2.TRIO_FILL_AFTER = 0.5
+    saved = v2_core.TRIO_FILL_AFTER
+    v2_core.TRIO_FILL_AFTER = 0.5
     try:
         # An earlier trio in this session supplies the sketches that may be borrowed.
         earlier = [_submit(client, _new_client(client), s, session=room) for s in (31, 32, 33)]
@@ -912,15 +920,15 @@ def test_stale_pair_topped_up_from_same_session(client: TestClient) -> None:
         assert {sid: len(_events(sid)) for sid in earlier} == earlier_events
         assert {sid: v2.manager.sketches[sid].state for sid in earlier} == earlier_states
     finally:
-        v2.TRIO_FILL_AFTER = saved
+        v2_core.TRIO_FILL_AFTER = saved
         v2.manager.set_active_sessions([SESSION])
 
 
 def test_stale_pair_waits_when_session_has_nothing_to_borrow(client: TestClient) -> None:
     room = "empty-room"
     _with_sessions(room)
-    saved = v2.TRIO_FILL_AFTER
-    v2.TRIO_FILL_AFTER = 0.2
+    saved = v2_core.TRIO_FILL_AFTER
+    v2_core.TRIO_FILL_AFTER = 0.2
     try:
         pair = [_submit(client, _new_client(client), s, session=room) for s in (51, 52)]
         for sid in pair:
@@ -934,12 +942,12 @@ def test_stale_pair_waits_when_session_has_nothing_to_borrow(client: TestClient)
         _approve_sketch(client, third)
         assert _wait_until(lambda: _pending_vec_for(pair + [third]))
     finally:
-        v2.TRIO_FILL_AFTER = saved
+        v2_core.TRIO_FILL_AFTER = saved
         v2.manager.set_active_sessions([SESSION])
 
 
 def test_auto_session_runs_without_curator(client: TestClient) -> None:
-    room = f"{v2.AUTO_SESSION_PREFIX}-room"
+    room = f"{v2_config.AUTO_SESSION_PREFIX}-room"
     _with_sessions(room)
     try:
         _arm_robot("bot-auto", "#778899")
@@ -960,10 +968,10 @@ def test_auto_session_runs_without_curator(client: TestClient) -> None:
 
         # It's the option with the fewest commands (the stub alternates between two
         # drawings, so the two options are the vectorizations of those).
-        options = [v2._vectorize_for_robot(base64.b64decode(v)) for v in _STUB_VARIANTS]
+        options = [v2_drawing._vectorize_for_robot(base64.b64decode(v)) for v in _STUB_VARIANTS]
         assert len(options[0]) != len(options[1]), "stub variants should differ in size"
         stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(vec_id, "image/svg+xml")]
-        assert stored.decode("utf-8") == v2._render_commands_svg(min(options, key=len))
+        assert stored.decode("utf-8") == v2_drawing._render_commands_svg(min(options, key=len))
     finally:
         v2.manager.set_active_sessions([SESSION])
 
