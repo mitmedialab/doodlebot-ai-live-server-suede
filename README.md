@@ -64,7 +64,6 @@ Shared code (no routes):
 - **`resources.py`** — the catalogue of servable resources and presigned-URL cache.
 - **`drawing.py`** — vectorize combined PNGs for the robot; render commands to SVG.
 - **`retry.py`** — retry/backoff policy for the OpenAI combine call.
-- **`helpers.py`** — small stateless helpers (timestamps, session and data-URL parsing).
 - **`common.py`** — admin auth (`require_admin`) and `SuccessResponse`.
 - **`storage.py`** — S3 storage for sketch and vectorization images.
 - **`combine.py`** — `Combine.openai_s3`, the call that merges a trio into one image.

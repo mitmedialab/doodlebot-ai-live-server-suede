@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 import random
 import time
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Coroutine
 
 from fastapi import HTTPException
@@ -15,6 +17,7 @@ from pydantic import BaseModel
 
 from .commands import DrawingCommand
 from .config import (
+    AUTO_SESSION_PREFIX,
     HISTORY_CLEARED_FILE,
     ROBOT_ASSIGN_TIMEOUT,
     ROBOT_POLL_INTERVAL,
@@ -26,13 +29,6 @@ from .config import (
 )
 from .coordinator import coordinator, enqueue_drawing
 from .drawing import _render_commands_svg
-from .helpers import (
-    _decode_data_url,
-    _encode_admin,
-    _is_auto_session,
-    _now,
-    _vectorization_payload,
-)
 from .pipeline import combine_and_vectorize
 from .resources import ResourceCatalogue
 from .sketch_models import (
@@ -46,6 +42,30 @@ from .sketch_models import (
     _Group,
     _PendingVectorization,
 )
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _is_auto_session(session: str) -> bool:
+    """Whether ``session`` runs without a curator (see AUTO_SESSION_PREFIX)."""
+    return bool(AUTO_SESSION_PREFIX) and session.startswith(AUTO_SESSION_PREFIX)
+
+
+def _decode_data_url(data_url: str) -> tuple[str, bytes]:
+    """Split a ``data:<mime>;base64,<payload>`` URL into (mime, bytes)."""
+    if not data_url.startswith("data:"):
+        raise HTTPException(status_code=400, detail="sketch must be a data URL")
+    header, _, encoded = data_url.partition(",")
+    if not encoded:
+        raise HTTPException(status_code=400, detail="malformed data URL")
+    mime = header[len("data:") :].split(";")[0] or "application/octet-stream"
+    try:
+        body = base64.b64decode(encoded)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="invalid base64 payload") from exc
+    return mime, body
 
 
 class Manager:
@@ -258,9 +278,9 @@ class Manager:
         queue: "asyncio.Queue[str]" = asyncio.Queue()
         self._admin_subscribers.add(queue)
         for sketch in self.pending_sketches.values():
-            queue.put_nowait(_encode_admin(self._sketch_payload(sketch)))
+            queue.put_nowait(self._sketch_payload(sketch).model_dump_json())
         for pending in self.pending_vectorizations.values():
-            queue.put_nowait(_encode_admin(_vectorization_payload(pending)))
+            queue.put_nowait(pending.admin_payload().model_dump_json())
         return queue
 
     def unsubscribe_admin(self, queue: "asyncio.Queue[str]") -> None:
@@ -268,7 +288,9 @@ class Manager:
 
     def _notify_admin(self, payload: BaseModel) -> None:
         """Fan an admin payload out to every live admin feed."""
-        data = _encode_admin(payload)
+        # Both admin payload types carry a ``type`` discriminator ("sketch" /
+        # "vectorization") so one feed can interleave them.
+        data = payload.model_dump_json()
         for queue in self._admin_subscribers:
             queue.put_nowait(data)
 
@@ -553,7 +575,7 @@ class Manager:
         stays in "combining" — no ``vectorization`` reaches any client until the
         admin chooses."""
         self.pending_vectorizations[pending.id] = pending
-        self._notify_admin(_vectorization_payload(pending))
+        self._notify_admin(pending.admin_payload())
 
     def resolve_vectorization(self, req: "Admin.Vectorization.Request") -> None:
         """Record the admin's chosen (and possibly trimmed) command list for a
