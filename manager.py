@@ -25,6 +25,7 @@ from .config import (
 )
 from .coordinator import coordinator, enqueue_drawing
 from .drawing import _render_commands_svg
+from .feeds import Feed, ReplayFeed
 from .pipeline import combine_and_vectorize
 from .resources import ResourceCatalogue
 from .sketch_models import (
@@ -90,23 +91,19 @@ class Manager:
         self._forming: dict[str, _Group] = {}
         # Keep strong references to background tasks so they aren't GC'd.
         self._tasks: set[asyncio.Task[None]] = set()
-        # Live subscribers to the public "all clients" feed (see subscribe_all).
-        # Every ClientSSEPayload emitted for any client is fanned out here too, so
-        # a gallery can watch the whole system. Unauthenticated: anyone may listen.
-        self._all_subscribers: set["asyncio.Queue[str]"] = set()
-        # Append-only log of every ClientSSEPayload ever emitted, already encoded,
-        # replayed to each new "all" subscriber. Reuses the encode _emit already
-        # does (zero steady-state cost) and is seeded from disk at load, so a fresh
-        # gallery connection is backfilled without re-serializing per connection.
-        self._all_history: list[str] = []
+        # The public "all clients" feed (see subscribe_all). Every ClientSSEPayload
+        # emitted for any client is published here too, so a gallery can watch the
+        # whole system. Unauthenticated: anyone may listen. Its replay history is
+        # seeded from disk at load, so a fresh gallery connection is backfilled.
+        self.all_feed = ReplayFeed()
         # Durable cutoff for the gallery feed: an admin "clear" stamps this with the
-        # current time, and only sketches created after it re-seed _all_history on
+        # current time, and only sketches created after it re-seed all_feed on
         # load. Empty ⇒ never cleared, replay everything. Loaded in _load_from_disk.
         self._history_cleared_at: str = ""
         # -- admin approval state --------------------------------------------
-        # Live admin SSE subscribers (see subscribe_admin). A fresh connection is
-        # replayed the current backlog below, then fed live notifications.
-        self._admin_subscribers: set["asyncio.Queue[str]"] = set()
+        # The admin feed (see subscribe_admin). A fresh connection is replayed the
+        # current backlog below, then fed live notifications.
+        self.admin_feed = Feed()
         # Sketches parked in "approval-pending", keyed by id, awaiting a verdict.
         self.pending_sketches: dict[str, Sketch] = {}
         # Combined vectorizations awaiting a verdict, keyed by their locator id.
@@ -144,7 +141,7 @@ class Manager:
             # last admin "clear" are skipped so a clear survives a restart.
             if not self._history_cleared_at or sketch.created > self._history_cleared_at:
                 for payload in sketch.events:
-                    self._all_history.append(payload.encode())
+                    self.all_feed.publish(payload.encode())  # no subscribers yet
 
     # -- gallery history + sessions ------------------------------------------
 
@@ -157,11 +154,9 @@ class Manager:
         The per-sketch event logs are left intact (per-client replay still needs
         them) — the cutoff is what keeps those pre-clear events out of the gallery
         feed on the next load."""
-        dropped = len(self._all_history)
         self._history_cleared_at = _now()
         self.store.save_history_cutoff(self._history_cleared_at)
-        self._all_history.clear()
-        return dropped
+        return self.all_feed.clear_history()
 
     def is_active_session(self, session: str) -> bool:
         """Whether a submission's session token is currently active. An empty or
@@ -193,17 +188,16 @@ class Manager:
         replayed history. Synchronous (no awaits) so the snapshot + registration
         is atomic against concurrently-emitted live events."""
         client = self.ensure_client(client_id)
-        queue: "asyncio.Queue[str]" = asyncio.Queue()
-        client.subscribers.add(queue)
-        for sketch_id in client.sketch_ids:
-            for payload in self.sketches[sketch_id].events:
-                queue.put_nowait(payload.encode())
-        return queue
+        return client.feed.subscribe(
+            payload.encode()
+            for sketch_id in client.sketch_ids
+            for payload in self.sketches[sketch_id].events
+        )
 
     def unsubscribe(self, client_id: str, queue: "asyncio.Queue[str]") -> None:
         client = self.clients.get(client_id)
         if client is not None:
-            client.subscribers.discard(queue)
+            client.feed.unsubscribe(queue)
 
     # -- public "all clients" feed ------------------------------------------
 
@@ -218,14 +212,10 @@ class Manager:
         they belong to. Replay frames are pre-encoded, so a connect (or an
         EventSource auto-reconnect) copies them straight in without re-serializing.
         """
-        queue: "asyncio.Queue[str]" = asyncio.Queue()
-        self._all_subscribers.add(queue)
-        for data in self._all_history:
-            queue.put_nowait(data)
-        return queue
+        return self.all_feed.subscribe()
 
     def unsubscribe_all(self, queue: "asyncio.Queue[str]") -> None:
-        self._all_subscribers.discard(queue)
+        self.all_feed.unsubscribe(queue)
 
     # -- admin feed ---------------------------------------------------------
 
@@ -238,24 +228,18 @@ class Manager:
         pending vectorizations — not a full history: once an item is resolved it
         no longer concerns the admin, so a reconnecting admin only sees what's
         still open."""
-        queue: "asyncio.Queue[str]" = asyncio.Queue()
-        self._admin_subscribers.add(queue)
-        for sketch in self.pending_sketches.values():
-            queue.put_nowait(self._sketch_payload(sketch).model_dump_json())
-        for pending in self.pending_vectorizations.values():
-            queue.put_nowait(pending.admin_payload().model_dump_json())
-        return queue
+        backlog = [self._sketch_payload(s) for s in self.pending_sketches.values()]
+        backlog += [p.admin_payload() for p in self.pending_vectorizations.values()]
+        return self.admin_feed.subscribe(p.model_dump_json() for p in backlog)
 
     def unsubscribe_admin(self, queue: "asyncio.Queue[str]") -> None:
-        self._admin_subscribers.discard(queue)
+        self.admin_feed.unsubscribe(queue)
 
     def _notify_admin(self, payload: BaseModel) -> None:
         """Fan an admin payload out to every live admin feed."""
         # Both admin payload types carry a ``type`` discriminator ("sketch" /
         # "vectorization") so one feed can interleave them.
-        data = payload.model_dump_json()
-        for queue in self._admin_subscribers:
-            queue.put_nowait(data)
+        self.admin_feed.publish(payload.model_dump_json())
 
     # -- sketches -----------------------------------------------------------
 
@@ -323,14 +307,11 @@ class Manager:
         data = payload.encode()
         owner = self.clients.get(sketch.client_id)
         if owner is not None:
-            for queue in owner.subscribers:
-                queue.put_nowait(data)
+            owner.feed.publish(data)
         # Mirror onto the public "all clients" feed and its replay log. Same
         # encoded payload; no client identity is added — whatever is on
         # ClientSSEPayload is enough.
-        self._all_history.append(data)
-        for queue in self._all_subscribers:
-            queue.put_nowait(data)
+        self.all_feed.publish(data)
 
     # -- sketch approval (admin) -------------------------------------------
 

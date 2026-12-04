@@ -59,6 +59,8 @@ Shared code (no routes):
 - **`config.py`** — env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, `STATIC_HOST`), the
   `static/` page cache dir, and the sketch flow's tunables and `data/` paths.
 - **`manager.py`** — `Manager`, the single owner of all live sketch-flow state.
+- **`sketch_store.py`** — local-disk records under `data/`: sketch metas, active sessions, gallery cutoff.
+- **`feeds.py`** — the live SSE feeds (per-client, public gallery with replay, admin).
 - **`sketch_models.py`** — sketch-flow wire types (mirroring the client) and domain model.
 - **`pipeline.py`** — combine + vectorize a trio into robot drawing commands.
 - **`resources.py`** — the catalogue of servable resources and presigned-URL cache.

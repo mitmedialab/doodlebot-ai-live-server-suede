@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
@@ -11,6 +10,7 @@ from pydantic import BaseModel
 
 from .commands import DrawingCommand, TestShape
 from .config import TRIO_SIZE
+from .feeds import Feed
 
 if TYPE_CHECKING:
     from .manager import Manager
@@ -251,9 +251,9 @@ class Client:
     id: str
     # Sketch ids in submission order (oldest first) — the replay order.
     sketch_ids: list[str] = field(default_factory=list)
-    # Live SSE subscribers. A client may briefly have more than one (e.g. a
+    # Live SSE feed. A client may briefly have more than one subscriber (e.g. a
     # reconnect racing an old connection's teardown).
-    subscribers: set["asyncio.Queue[str]"] = field(default_factory=set)
+    feed: Feed = field(default_factory=Feed)
 
 
 @dataclass
