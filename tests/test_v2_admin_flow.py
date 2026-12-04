@@ -110,6 +110,7 @@ import release.v2 as v2  # noqa: E402
 import release.v2.config as v2_config  # noqa: E402
 import release.v2.core as v2_core  # noqa: E402
 import release.v2.drawing as v2_drawing  # noqa: E402
+import release.v2.pipeline as v2_pipeline  # noqa: E402
 import release.v2.retry as v2_retry  # noqa: E402
 import release.v2.routes as v2_routes  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
@@ -127,7 +128,7 @@ from release.robots import (  # noqa: E402
 
 # release.storage.storage was swapped for the fake above, before release.v2 was
 # imported, so every v2 submodule's `storage` handle already points at the stub.
-assert v2_core.storage is _FAKE_STORAGE
+assert v2_core.storage is _FAKE_STORAGE and v2_pipeline.storage is _FAKE_STORAGE
 # Shorten the SSE heartbeat so admin-feed reads never stall for the full 15s.
 v2_routes.HEARTBEAT = 0.5
 
@@ -190,7 +191,7 @@ def _fake_openai_s3(model_id, images, prompt):  # noqa: ANN001
             _INFLIGHT -= 1
 
 
-v2_core.Combine.openai_s3 = staticmethod(_fake_openai_s3)
+v2_pipeline.Combine.openai_s3 = staticmethod(_fake_openai_s3)
 
 
 # --- helpers ---------------------------------------------------------------
@@ -558,9 +559,9 @@ def test_combine_concurrency_is_bounded(client: TestClient) -> None:
 
     # Rebuild the gate with a limit of 1 so even a single trio's two option-
     # combines (launched together via asyncio.gather) must run one at a time.
-    v2_core.MAX_CONCURRENT_COMBINES = 1
-    v2.manager._combine_gate_sem = None
-    v2.manager._combine_gate_loop = None
+    v2_pipeline.MAX_CONCURRENT_COMBINES = 1
+    v2_pipeline._gate_sem = None
+    v2_pipeline._gate_loop = None
     _PEAK_INFLIGHT = 0
 
     trio = _make_trio(client, seeds=[41, 42, 43])
@@ -573,9 +574,9 @@ def test_combine_concurrency_is_bounded(client: TestClient) -> None:
     assert _PEAK_INFLIGHT == 1, f"gate breached: {_PEAK_INFLIGHT} combines in flight"
 
     # Restore the default for any later work in this process.
-    v2_core.MAX_CONCURRENT_COMBINES = 5
-    v2.manager._combine_gate_sem = None
-    v2.manager._combine_gate_loop = None
+    v2_pipeline.MAX_CONCURRENT_COMBINES = 5
+    v2_pipeline._gate_sem = None
+    v2_pipeline._gate_loop = None
 
 
 class _FakeRateLimit(Exception):
@@ -586,7 +587,7 @@ class _FakeRateLimit(Exception):
 
 def test_combine_retries_on_rate_limit(client: TestClient) -> None:
     # Wrap the combine stub so the first call 429s once, then delegates normally.
-    base_stub = v2_core.Combine.openai_s3
+    base_stub = v2_pipeline.Combine.openai_s3
     budget = {"raises": 1}
     lock = __import__("threading").Lock()
 
@@ -597,7 +598,7 @@ def test_combine_retries_on_rate_limit(client: TestClient) -> None:
                 raise _FakeRateLimit("rate limited")
         return base_stub(model_id, images, prompt)
 
-    v2_core.Combine.openai_s3 = staticmethod(flaky)
+    v2_pipeline.Combine.openai_s3 = staticmethod(flaky)
     v2_retry.COMBINE_BACKOFF_BASE, v2_retry.COMBINE_BACKOFF_MAX = 0.01, 0.02  # keep the test fast
     try:
         trio = _make_trio(client, seeds=[61, 62, 63])
@@ -608,7 +609,7 @@ def test_combine_retries_on_rate_limit(client: TestClient) -> None:
         assert pending is not None, "retry-with-backoff failed to recover the combine"
         assert len(pending.command_options) == 2
     finally:
-        v2_core.Combine.openai_s3 = staticmethod(base_stub)
+        v2_pipeline.Combine.openai_s3 = staticmethod(base_stub)
         v2_retry.COMBINE_BACKOFF_BASE, v2_retry.COMBINE_BACKOFF_MAX = 1.0, 30.0
 
 
