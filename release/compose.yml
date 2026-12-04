@@ -24,5 +24,5 @@ services:
     volumes:
       # Persist runtime data. Targets live under the container WORKDIR
       # (/app/server), matching the code's relative paths.
-      - ./v2_data:/app/server/v2_data
+      - ./data:/app/server/data
     restart: unless-stopped

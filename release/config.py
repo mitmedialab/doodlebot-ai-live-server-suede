@@ -40,29 +40,29 @@ VECTORIZATION_OPTIONS = 2
 # without this the in-flight count is 2 x (concurrent trios), unbounded. Default
 # 50 suits a Tier 5 org (whose image limits are in the thousands/min); lower it
 # on smaller tiers via the env var.
-MAX_CONCURRENT_COMBINES = int(os.environ.get("V2_MAX_CONCURRENT_COMBINES", "50"))
+MAX_CONCURRENT_COMBINES = int(os.environ.get("MAX_CONCURRENT_COMBINES", "50"))
 
 # Retry-with-backoff around the combine call, for rate-limit (429) and transient
 # server/connection errors. On each retry we wait an exponentially-growing delay
 # with full jitter (or the server's Retry-After, if given), capped at
 # COMBINE_BACKOFF_MAX. The gate slot is released while backing off so a rate-
 # limited call doesn't hold up others. Set retries to 0 to disable.
-COMBINE_MAX_RETRIES = int(os.environ.get("V2_COMBINE_MAX_RETRIES", "5"))
-COMBINE_BACKOFF_BASE = float(os.environ.get("V2_COMBINE_BACKOFF_BASE", "1.0"))
-COMBINE_BACKOFF_MAX = float(os.environ.get("V2_COMBINE_BACKOFF_MAX", "30.0"))
+COMBINE_MAX_RETRIES = int(os.environ.get("COMBINE_MAX_RETRIES", "5"))
+COMBINE_BACKOFF_BASE = float(os.environ.get("COMBINE_BACKOFF_BASE", "1.0"))
+COMBINE_BACKOFF_MAX = float(os.environ.get("COMBINE_BACKOFF_MAX", "30.0"))
 
 # How long (seconds) the first member of a partially-formed trio may wait before
 # the trio is topped up with a randomly-chosen, previously-approved sketch from
 # the same session, so a quiet session doesn't leave a pair waiting forever.
 # Only applies once the group has at least two real members, and only if the
 # session already has an approved sketch to borrow (see Manager._fill_stale_group).
-TRIO_FILL_AFTER = float(os.environ.get("V2_TRIO_FILL_AFTER", "30.0"))
+TRIO_FILL_AFTER = float(os.environ.get("TRIO_FILL_AFTER", "30.0"))
 
 # Sessions whose token starts with this prefix run without a curator: every
 # sketch is approved on submission, and of the VECTORIZATION_OPTIONS produced per
 # trio the one with the fewest drawing commands is chosen automatically. The
 # session must still be active (see /admin/sessions). Empty disables auto mode.
-AUTO_SESSION_PREFIX = os.environ.get("V2_AUTO_SESSION_PREFIX", "auto")
+AUTO_SESSION_PREFIX = os.environ.get("AUTO_SESSION_PREFIX", "auto")
 
 # The image model + prompt used to combine a trio into one drawing.
 COMBINE_MODEL = "gpt-image-2.5-sunburst"
@@ -93,12 +93,12 @@ The goal is not to imitate the roughness of a child's drawing, but to preserve i
 # Robot dispatch: after vectorization, the drawing is enqueued for a real
 # Doodlebot (see release/robots.py). The client sits in "robot-selection" until
 # a bot actually picks the job up; we poll the coordinator for that.
-ROBOT_POLL_INTERVAL = float(os.environ.get("V2_ROBOT_POLL_INTERVAL", "1.0"))
+ROBOT_POLL_INTERVAL = float(os.environ.get("ROBOT_POLL_INTERVAL", "1.0"))
 # How long to wait for a bot to claim the drawing before completing anyway. The
 # job stays queued in the coordinator regardless, so a bot coming online later
 # still draws it — this only bounds how long the *client* waits before its
 # screen advances. Set to 0 to wait indefinitely for a real assignment.
-ROBOT_ASSIGN_TIMEOUT = float(os.environ.get("V2_ROBOT_ASSIGN_TIMEOUT", "120.0"))
+ROBOT_ASSIGN_TIMEOUT = float(os.environ.get("ROBOT_ASSIGN_TIMEOUT", "120.0"))
 
 HEARTBEAT = 15.0  # seconds between SSE keep-alive comments
 
@@ -110,19 +110,17 @@ PIPELINE_ATTEMPTS = 2
 # blob redirect to the *same* S3 URL — letting a browser reuse its cached bytes.
 # We stop handing out a cached URL (and cap the redirect's own max-age) once it's
 # within PRESIGN_REFRESH_MARGIN of expiry, so a client never follows a dead URL.
-PRESIGN_TTL = int(os.environ.get("V2_PRESIGN_TTL", "7200"))  # 2h
-PRESIGN_REFRESH_MARGIN = int(os.environ.get("V2_PRESIGN_REFRESH_MARGIN", "600"))
+PRESIGN_TTL = int(os.environ.get("PRESIGN_TTL", "7200"))  # 2h
+PRESIGN_REFRESH_MARGIN = int(os.environ.get("PRESIGN_REFRESH_MARGIN", "600"))
 
 # Local data directory. Image blobs (served resources + combined debug
 # snapshots) live in S3 via storage.py; only per-sketch meta JSON, the active
 # sessions and the gallery cutoff stay on local disk, here.
-# The env var name and default folder still carry the old "v2" prefix so
-# existing deployments keep their data (see compose.yml); renaming them needs a
-# migration step.
-DATA_DIR = Path(os.environ.get("V2_DATA_DIR", "v2_data"))
+# In Docker this path must be bind-mounted (see compose.yml), or the data is
+# lost when the container is recreated.
+DATA_DIR = Path(os.environ.get("DATA_DIR", "data"))
 SKETCH_META_DIR = DATA_DIR / "sketches"  # per-sketch JSON: state + event log
-for _d in (DATA_DIR, SKETCH_META_DIR):
-    _d.mkdir(parents=True, exist_ok=True)
+# (created by Manager on startup, not at import, so importing config is side-effect free)
 
 # The admin-configured active session tokens live here (JSON: {"sessions": [...]}).
 # Unlike in-flight pipeline state, this is durable *config*, so it is loaded on

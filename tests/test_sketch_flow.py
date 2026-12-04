@@ -53,10 +53,10 @@ _SCRATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "s
 os.environ.setdefault("S3_BUCKET", "test-bucket")
 os.environ.setdefault("AWS_REGION", "us-east-1")
 os.environ["ADMIN_TOKEN"] = "test-admin-token"
-os.environ["V2_DATA_DIR"] = _SCRATCH
+os.environ["DATA_DIR"] = _SCRATCH
 # Assign fast so a mis-armed robot fails the test quickly instead of hanging.
-os.environ["V2_ROBOT_ASSIGN_TIMEOUT"] = "4"
-os.environ["V2_ROBOT_POLL_INTERVAL"] = "0.05"
+os.environ["ROBOT_ASSIGN_TIMEOUT"] = "4"
+os.environ["ROBOT_POLL_INTERVAL"] = "0.05"
 
 # Start from a clean slate so persisted sketch metas from a prior run don't
 # dedup-suppress this run's submissions (store_sketch is idempotent by content).

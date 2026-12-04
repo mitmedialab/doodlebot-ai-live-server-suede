@@ -3,6 +3,7 @@
 **/*.gif
 **/__pycache__
 static
+data
 v2_data
 tests/output
 tests/*.log

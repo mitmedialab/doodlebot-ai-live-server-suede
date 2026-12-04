@@ -60,6 +60,7 @@ class Manager:
     """
 
     def __init__(self) -> None:
+        SKETCH_META_DIR.mkdir(parents=True, exist_ok=True)  # also creates DATA_DIR
         self.clients: dict[str, Client] = {}
         self.sketches: dict[str, Sketch] = {}
         # Servable resources + their presigned-URL cache (see resources.py).
