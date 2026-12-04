@@ -51,7 +51,7 @@ throughout.
 """
 
 # Module layout: config (tunables) -> sketch_models (wire + domain types) ->
-# retry / drawing / helpers (pure functions) -> pipeline / resources ->
+# retry / drawing (pure functions) -> pipeline / resources ->
 # manager (all live state) -> sketches (HTTP surface + the Manager instance).
 
 from __future__ import annotations

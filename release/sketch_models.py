@@ -332,3 +332,16 @@ class _PendingVectorization:
     trio_ids: list[str]
     member_ids: list[str]
     command_options: list[list[DrawingCommand]]
+
+    def admin_payload(self) -> "Admin.Vectorization.SSEPayload":
+        """The admin SSE payload for this vectorization: the source trio's sketch
+        ids plus both command options. Shared by the live notify and the
+        on-connect backlog replay so the two never drift."""
+        trio = self.trio_ids
+        options = self.command_options
+        return Admin.Vectorization.SSEPayload(
+            type="vectorization",
+            vectorization_id=self.id,
+            source_trio=(trio[0], trio[1], trio[2]),
+            command_options=(options[0], options[1]),
+        )
