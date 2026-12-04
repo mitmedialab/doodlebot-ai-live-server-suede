@@ -16,6 +16,7 @@ import base64
 from datetime import datetime, timezone
 
 from .combine import Combine
+from .commands import DrawingCommand
 from .config import (
     COMBINE_MAX_RETRIES,
     COMBINE_MODEL,
@@ -25,7 +26,6 @@ from .config import (
 )
 from .drawing import _vectorize_for_robot
 from .retry import _combine_backoff, _is_retryable
-from .robots import DrawingCommand
 from .storage import StoredResource, storage
 
 # Process-wide gate bounding concurrent OpenAI combine calls. Built lazily in the

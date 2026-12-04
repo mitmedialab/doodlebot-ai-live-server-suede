@@ -13,7 +13,7 @@ turn these objects into engine requests:
 * ``occupancy``      — the grids a placement is searched against (tests/debug)
 
 The engine is **stateless**. Each call rebuilds the region's occupancy grid from
-the list of drawings already on the canvas, so that list (``robots.py``'s
+the list of drawings already on the canvas, so that list (``coordinator.py``'s
 ``_drawings``) is the only record of what's been reserved. There is no grid to
 keep in sync, clear, or restore after a restart.
 
@@ -23,7 +23,8 @@ identical to starting the pen at heading θ. So placement first strips the lead-
 the ink, and reports the first ink point as the start pose with an approach
 heading of ``θ0 + angle`` — the drawing commands themselves are sent unchanged.
 
-No FastAPI/pydantic route models here; those live in ``robots.py``.
+No FastAPI/pydantic models here; those live in ``robot_models.py`` and
+``commands.py``.
 """
 
 from __future__ import annotations
@@ -63,7 +64,7 @@ class PlacedDrawing:
 
 
 # --------------------------------------------------------------------------- #
-# Command protocol (duck-typed against robots.py's pydantic models)
+# Command protocol (duck-typed against commands.py's pydantic models)
 # --------------------------------------------------------------------------- #
 
 
@@ -87,7 +88,7 @@ class ArcCommand(Protocol):
 Command: TypeAlias = LineCommand | SpinCommand | ArcCommand
 
 # Bound to the command protocol so functions that slice/return commands (e.g.
-# ``split_lead_in``) preserve the caller's *concrete* type — robots.py passes its
+# ``split_lead_in``) preserve the caller's *concrete* type — the coordinator passes its
 # pydantic models in and gets pydantic models back, not bare protocol objects.
 CommandT = TypeVar("CommandT", bound=Command)
 

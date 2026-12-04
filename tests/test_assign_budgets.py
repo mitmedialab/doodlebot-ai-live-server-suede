@@ -33,15 +33,9 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from release.robots import (  # noqa: E402
-    CanvasConfig,
-    CheckIn,
-    DrawingJob,
-    PlacementSettings,
-    Pose,
-    RegionConfig,
-    _Coordinator,
-)
+from release.robot_models import CanvasConfig, CheckIn, DrawingJob, PlacementSettings, RegionConfig  # noqa: E402
+from release.commands import Pose  # noqa: E402
+from release.coordinator import _Coordinator  # noqa: E402
 
 VEC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vectorizations")
 

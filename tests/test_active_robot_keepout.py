@@ -17,7 +17,7 @@ ours. Everything else is out of the picture:
 * a robot on another canvas entirely (even at identical coordinates)
 * a region that only meets ours at a corner — nothing reaches through a point
 * a robot drawing further than the body's reach from our region
-* a robot that isn't drawing (``robots.py`` parks a ``None`` in the dict)
+* a robot that isn't drawing (``coordinator.py`` parks a ``None`` in the dict)
 
 Two canvases exist here precisely so the "shares a canvas" gate is demonstrable
 rather than asserted: the ``other_canvas`` scenario feeds in *the very same
@@ -148,7 +148,7 @@ def _load_drawings() -> list[Source]:
         with open(path) as fh:
             raw = json.load(fh)
         # SimpleNamespace duck-types canvas.py's Command protocol (.kind/.distance/
-        # .penDown/.degrees/.radius) without dragging robots.py's pydantic in.
+        # .penDown/.degrees/.radius) without dragging commands.py's pydantic in.
         commands = [SimpleNamespace(**c) for c in raw]
         _lead_in, drawing, _start, heading0 = split_lead_in(commands)
         strokes = commands_to_strokes(drawing)
@@ -188,7 +188,7 @@ def _reversed(strokes: list[Stroke]) -> list[Stroke]:
 
 
 # --------------------------------------------------------------------------- #
-# Active strokes — GLOBAL canvas mm, the frame robots.py records them in
+# Active strokes — GLOBAL canvas mm, the frame coordinator.py records them in
 # --------------------------------------------------------------------------- #
 
 ACTIVE_MM = 190.0  # footprint the live robot's drawing is sized to
@@ -239,7 +239,7 @@ COMMIT_MM = 200.0  # footprint the committed drawings are sized to
 
 
 def _scaled(commands: list, scale: float) -> list:
-    """robots.py ``scale_commands``: lengths scale, angles don't."""
+    """coordinator.py ``scale_commands``: lengths scale, angles don't."""
     out = []
     for c in commands:
         if c.kind == "line":
@@ -252,7 +252,7 @@ def _scaled(commands: list, scale: float) -> list:
 
 
 def _world_strokes(source: Source, p: Placement) -> list[Stroke]:
-    """The ink the robot lays down for this placement (robots.py ``add_drawing``)."""
+    """The ink the robot lays down for this placement (coordinator.py ``add_drawing``)."""
     return replay_to_world(
         _scaled(source.commands, p.scale), p.anchor_x, p.anchor_y, source.heading0 + p.angle_deg
     )

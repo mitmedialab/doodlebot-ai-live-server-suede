@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel
 
+from .commands import DrawingCommand, TestShape
 from .config import TRIO_SIZE
-from .robots import DrawingCommand, TestShape
 
 if TYPE_CHECKING:
     from .manager import Manager

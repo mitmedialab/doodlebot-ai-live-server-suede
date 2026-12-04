@@ -63,10 +63,11 @@ from typing import AsyncIterator
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 
+from .commands import build_test_shape
 from .common import SuccessResponse, require_admin
 from .config import HEARTBEAT
+from .coordinator import coordinator, enqueue_drawing
 from .manager import Manager
-from .robots import build_test_shape, coordinator, enqueue_drawing
 from .sketch_models import Admin, ClientResponse, SketchRequest, SketchResponse
 
 # --- routes ----------------------------------------------------------------

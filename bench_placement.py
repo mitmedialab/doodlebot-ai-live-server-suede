@@ -38,7 +38,7 @@ def measure(root: str) -> dict:
     """Benchmark the checkout at ``root``. Call in a fresh process: it imports
     that checkout's ``release`` package."""
     sys.path[:0] = [root, os.path.join(root, "tests")]
-    import release.robots as robots
+    import release.coordinator as coordinator_mod
 
     times: dict[str, list[float]] = {"place": [], "checkin": []}
 
@@ -53,8 +53,8 @@ def measure(root: str) -> dict:
 
         return wrapper
 
-    robots._Coordinator._place_scaled = timed("place", robots._Coordinator._place_scaled)
-    robots._Coordinator.check_in = timed("checkin", robots._Coordinator.check_in)
+    coordinator_mod._Coordinator._place_scaled = timed("place", coordinator_mod._Coordinator._place_scaled)
+    coordinator_mod._Coordinator.check_in = timed("checkin", coordinator_mod._Coordinator.check_in)
 
     start = time.perf_counter()
     for test in TESTS:

@@ -18,9 +18,9 @@ class VectorizationResult(TypedDict):
 
     ``low_geometry`` / ``high_geometry`` are the drawing commands as plain,
     JSON-able dicts (the vectorizer's ``DrawingCommand`` *TypedDict* form) —
-    NOT the Pydantic ``DrawingCommand`` models used by ``robots.py``. Callers
+    NOT the Pydantic ``DrawingCommand`` models in ``commands.py``. Callers
     that dispatch to a robot must parse them into those models first (see
-    ``robots.parse_commands``).
+    ``commands.parse_commands``).
 
     ``svg`` is a side-by-side low/high comparison; ``low_geometry_svg`` renders
     the low-geometry commands on their own — those are what we actually

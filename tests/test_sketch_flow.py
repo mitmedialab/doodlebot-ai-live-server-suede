@@ -118,14 +118,9 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
-from release.robots import (  # noqa: E402
-    CanvasConfig,
-    CheckIn,
-    PlacementSettings,
-    Pose,
-    RegionConfig,
-    coordinator,
-)
+from release.robot_models import CanvasConfig, CheckIn, PlacementSettings, RegionConfig  # noqa: E402
+from release.commands import Pose  # noqa: E402
+from release.coordinator import coordinator  # noqa: E402
 
 # release.storage.storage was swapped for the fake above, before release.sketches
 # was imported, so every sketch-flow module's `storage` handle already points at the stub.
@@ -494,7 +489,7 @@ def test_two_options_offered_then_chosen_to_robot(client: TestClient) -> None:
     redirect = client.get(f"/resource/{pending.id}", follow_redirects=False)
     assert redirect.status_code == 307
     stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(pending.id, "image/svg+xml")]
-    from release.robots import parse_commands  # local import: typed models
+    from release.commands import parse_commands  # local import: typed models
 
     assert stored.decode("utf-8") == drawing._render_commands_svg(parse_commands(chosen))
 
@@ -528,7 +523,7 @@ def test_admin_trims_chosen_option(client: TestClient) -> None:
 
     # The stored SVG matches the admin's trimmed list, not either offered option.
     stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(pending.id, "image/svg+xml")]
-    from release.robots import parse_commands  # local import: typed models
+    from release.commands import parse_commands  # local import: typed models
 
     assert stored.decode("utf-8") == drawing._render_commands_svg(parse_commands(trimmed))
     for option in pending.command_options:

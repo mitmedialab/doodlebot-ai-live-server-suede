@@ -2,7 +2,7 @@
 """Programmatic visualization + verification of the server-side robot coordination.
 
 This exercises *only* the server logic — ``canvas.py`` and the placement engine
-behind it (occupancy, rotation-aware placement) and ``robots.py`` (the
+behind it (occupancy, rotation-aware placement) and ``coordinator.py`` (the
 coordinator's ready-pool matchmaking and lead-in stripping). The robots are **simulated**: no
 hardware, no network. Each simulated bot runs the Poll → Draw loop against the
 real ``_Coordinator``, and we independently replay the drawing commands it
@@ -39,10 +39,10 @@ from PIL import Image, ImageDraw, ImageFont
 REPO_ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from release import canvas, robots  # noqa: E402
+from release import canvas, commands, coordinator, robot_models  # noqa: E402
 from shapely.geometry import MultiLineString  # noqa: E402
 
-Line, Spin, Arc = robots.LineCommand, robots.SpinCommand, robots.ArcCommand
+Line, Spin, Arc = commands.LineCommand, commands.SpinCommand, commands.ArcCommand
 
 
 # --------------------------------------------------------------------------- #
@@ -209,7 +209,7 @@ class Renderer:
 # --------------------------------------------------------------------------- #
 
 
-def build_canvas_config(num_bots: int) -> "robots.CanvasConfig":
+def build_canvas_config(num_bots: int) -> "robot_models.CanvasConfig":
     """A single canvas with REGION_COLS × REGION_ROWS even regions, one per bot."""
     rw = CANVAS_W / REGION_COLS
     rh = CANVAS_H / REGION_ROWS
@@ -220,7 +220,7 @@ def build_canvas_config(num_bots: int) -> "robots.CanvasConfig":
             if bot >= num_bots:
                 break
             region_cfgs.append(
-                robots.RegionConfig(
+                robot_models.RegionConfig(
                     id=f"r{row}{col}",
                     x=col * rw,
                     y=row * rh,
@@ -233,7 +233,7 @@ def build_canvas_config(num_bots: int) -> "robots.CanvasConfig":
     # A 5mm grid is still well below pen width and keeps the placement search
     # snappy over these ~0.6 m regions (a 2mm production grid would be 305² cells
     # per region); 30° rotation steps are plenty for doodles.
-    placement = robots.PlacementSettings(
+    placement = robot_models.PlacementSettings(
         cellMm=5.0,
         penMm=3.0,
         clearanceMm=6.0,
@@ -241,7 +241,7 @@ def build_canvas_config(num_bots: int) -> "robots.CanvasConfig":
         angleStepDeg=30.0,
         strategy="scatter",  # spread doodles across each region (artist, not print head)
     )
-    return robots.CanvasConfig(
+    return robot_models.CanvasConfig(
         id="main",
         width=CANVAS_W,
         height=CANVAS_H,
@@ -254,7 +254,7 @@ def build_canvas_config(num_bots: int) -> "robots.CanvasConfig":
 def run(seed: int, num_bots: int, scale: float, out_dir: pathlib.Path) -> None:
     rng = np.random.default_rng(seed)
     cfg = build_canvas_config(num_bots)
-    coord = robots._Coordinator([cfg], seed=seed)
+    coord = coordinator._Coordinator([cfg], seed=seed)
     store_canvas = coord._store.all()[0]
     regions = store_canvas.regions
     bot_names = [r.robot for r in regions]
@@ -295,15 +295,15 @@ def run(seed: int, num_bots: int, scale: float, out_dir: pathlib.Path) -> None:
         # top up the job queue (the "approval flow" producing vectorized doodles)
         while coord.snapshot().queuedJobs < SURPLUS:
             cmds = make_doodle(rng, region_max_extent)
-            coord.enqueue(robots.DrawingJob(jobId=coord.next_job_id(), commands=cmds))
+            coord.enqueue(robot_models.DrawingJob(jobId=coord.next_job_id(), commands=cmds))
 
         work_queued = coord.snapshot().queuedJobs > 0
 
         # every ready bot polls; the coordinator places + assigns under the hood
         for name in ready:
             resp = coord.check_in(
-                robots.CheckIn.Request(
-                    name=name, status="ready", pose=robots.Pose(x=0, y=0)
+                robot_models.CheckIn.Request(
+                    name=name, status="ready", pose=commands.Pose(x=0, y=0)
                 )
             )
             if resp.action != "draw":
