@@ -13,6 +13,7 @@ from typing import Any, Coroutine
 from fastapi import HTTPException
 from pydantic import BaseModel
 
+from .commands import DrawingCommand
 from .config import (
     HISTORY_CLEARED_FILE,
     ROBOT_ASSIGN_TIMEOUT,
@@ -23,6 +24,7 @@ from .config import (
     TRIO_SIZE,
     VECTORIZATION_OPTIONS,
 )
+from .coordinator import coordinator, enqueue_drawing
 from .drawing import _render_commands_svg
 from .helpers import (
     _decode_data_url,
@@ -33,7 +35,6 @@ from .helpers import (
 )
 from .pipeline import combine_and_vectorize
 from .resources import ResourceCatalogue
-from .robots import DrawingCommand, coordinator, enqueue_drawing
 from .sketch_models import (
     _LOADABLE_STATES,
     Admin,
@@ -608,7 +609,7 @@ class Manager:
         coordinator until a bot claims it (bounded by ROBOT_ASSIGN_TIMEOUT).
 
         DESIGN NOTE (robots): this replaces the test server's hard-coded
-        "doughnut" with real dispatch through release/robots.py. The low-geometry
+        "doughnut" with real dispatch through release/coordinator.py. The low-geometry
         commands are the same ones the bot's renderer consumes; the coordinator
         owns placement (region, rotation, scale) and hands the job to the
         next-best ready bot on its ~1s check-in. RobotKind is currently a single

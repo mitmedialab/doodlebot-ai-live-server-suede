@@ -51,7 +51,7 @@ the routers of `pages.py`, `robots.py` and `sketches.py`.
 | Module | Responsibility | Key endpoints |
 |---|---|---|
 | `sketches.py` | Sketch intake, moderation, trio grouping, combine → vectorize pipeline, client + admin SSE | `GET /client`, `POST /sketch`, `GET /resource/{id}`, `GET /events`, `/events/all`, `/admin/*` |
-| `robots.py` | Robot polling protocol, job queue, placement coordinator | `GET/POST /api/robots/*`, `POST /api/robots/checkin` |
+| `robots.py` | Robot polling protocol and admin endpoints | `GET/POST /api/robots/*`, `POST /api/robots/checkin` |
 | `pages.py` | Serves front-end pages (fetched from `STATIC_HOST`, cached on disk) | `GET /`, `/admin`, `/robots`, …, `/static/bust` |
 
 Shared code (no routes):
@@ -71,6 +71,9 @@ Shared code (no routes):
 - **`llms.py`** — the lazily-constructed OpenAI client.
 - **`vectorize.py`** — `run_vectorization`, image → drawing commands.
 - **`svg.py`** — renders drawing commands to SVG.
+- **`commands.py`** — drawing-command wire types (`line`/`spin`/`arc`), `parse_commands`, canned test shapes.
+- **`robot_models.py`** — robot protocol wire types: canvas config, check-in request/response, jobs.
+- **`coordinator.py`** — `_Coordinator` (ready pool, job queue, placement) and the process-wide `coordinator`.
 - **`canvas.py`** — the geometry/occupancy/placement engine (see below).
 
 ---
@@ -86,7 +89,7 @@ There is **no database**. State lives in three places:
    history cutoff. On startup `manager.py` rebuilds its state from these plus the S3
    listing, so the server **needs S3 credentials to start**.
 3. **In-memory** — SSE subscribers, pending approvals, and the robot
-   coordinator's placed drawings + job queue (`robots.py`). The robot state
+   coordinator's placed drawings + job queue (`coordinator.py`). The robot state
    resets on restart, which is fine: it models the *current* live session.
    (Drawings can be loaded back with `POST /api/robots/canvases`; their space is
    reserved from the next placement on.)
@@ -100,7 +103,7 @@ routes, page loads, `GET /api/robots/markers` and `POST /api/robots/checkin`
 
 ---
 
-## The robot subsystem (`robots.py` + `canvas.py`)
+## The robot subsystem (`robots.py`, `coordinator.py` + `canvas.py`)
 
 This is the most involved part. The design principle: **the server owns the
 canvas model**, not the bots.
@@ -184,7 +187,7 @@ a Rust (PyO3) port of the original Python `arc_line_vectorization_suede`
 pipeline (skeletonize → segment → graph → low/high-geometry vectorize → route
 optimize). It returns two command lists — `low_geometry` (consolidated) and
 `high_geometry` — plus comparison SVGs. These `DrawingCommand`s
-(`line`/`spin`/`arc`) are what `robots.py` consumes, closing the loop from pixels
+(`line`/`spin`/`arc`) are what `commands.py` parses for the robots, closing the loop from pixels
 to pen strokes.
 
 The extension isn't on PyPI: `pyproject.toml` pins each platform's prebuilt

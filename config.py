@@ -91,7 +91,7 @@ Think of the drawing as a piece of elegant minimalist continuous-line art create
 The goal is not to imitate the roughness of a child's drawing, but to preserve its **playfulness, spontaneity, and imaginative freedom** while achieving the clean execution of a skilled line artist."""
 
 # Robot dispatch: after vectorization, the drawing is enqueued for a real
-# Doodlebot (see release/robots.py). The client sits in "robot-selection" until
+# Doodlebot (see release/coordinator.py). The client sits in "robot-selection" until
 # a bot actually picks the job up; we poll the coordinator for that.
 ROBOT_POLL_INTERVAL = float(os.environ.get("ROBOT_POLL_INTERVAL", "1.0"))
 # How long to wait for a bot to claim the drawing before completing anyway. The
