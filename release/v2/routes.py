@@ -46,10 +46,10 @@ async def store_sketch(request: SketchRequest) -> SketchResponse:
 async def get_resource(resource_id: str) -> Response:
     """Redirect to a presigned S3 URL rather than proxying the bytes, so the
     server never streams blob traffic. The redirect is cacheable only for as long
-    as its target URL stays valid (see Manager.resource_redirect); the S3 object
+    as its target URL stays valid (see ResourceCatalogue.redirect); the S3 object
     itself carries an immutable, year-long Cache-Control so the browser caches the
     bytes under that URL."""
-    redirect = manager.resource_redirect(resource_id)
+    redirect = manager.catalogue.redirect(resource_id)
     if redirect is None:
         raise HTTPException(status_code=404, detail="unknown resource")
     url, max_age = redirect

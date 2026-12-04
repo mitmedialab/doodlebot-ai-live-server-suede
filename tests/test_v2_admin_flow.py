@@ -111,6 +111,7 @@ import release.v2.config as v2_config  # noqa: E402
 import release.v2.core as v2_core  # noqa: E402
 import release.v2.drawing as v2_drawing  # noqa: E402
 import release.v2.pipeline as v2_pipeline  # noqa: E402
+import release.v2.resources as v2_resources  # noqa: E402
 import release.v2.retry as v2_retry  # noqa: E402
 import release.v2.routes as v2_routes  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
@@ -128,7 +129,7 @@ from release.robots import (  # noqa: E402
 
 # release.storage.storage was swapped for the fake above, before release.v2 was
 # imported, so every v2 submodule's `storage` handle already points at the stub.
-assert v2_core.storage is _FAKE_STORAGE and v2_pipeline.storage is _FAKE_STORAGE
+assert v2_resources.storage is _FAKE_STORAGE and v2_pipeline.storage is _FAKE_STORAGE
 # Shorten the SSE heartbeat so admin-feed reads never stall for the full 15s.
 v2_routes.HEARTBEAT = 0.5
 
@@ -489,7 +490,7 @@ def test_two_options_offered_then_chosen_to_robot(client: TestClient) -> None:
 
     # The served SVG (registered under the stable locator id) is a render of the
     # chosen option.
-    assert pending.id in v2.manager.resources
+    assert v2.manager.catalogue.has(pending.id)
     redirect = client.get(f"/resource/{pending.id}", follow_redirects=False)
     assert redirect.status_code == 307
     stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(pending.id, "image/svg+xml")]
