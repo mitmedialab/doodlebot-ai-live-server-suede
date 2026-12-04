@@ -1,4 +1,4 @@
-"""The v2 Manager: the single owner of all live v2 state."""
+"""The Manager: the single owner of all live sketch-flow state."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from typing import Any, Coroutine
 from fastapi import HTTPException
 from pydantic import BaseModel
 
-from ..robots import DrawingCommand, coordinator, enqueue_drawing
 from .config import (
     HISTORY_CLEARED_FILE,
     ROBOT_ASSIGN_TIMEOUT,
@@ -34,7 +33,8 @@ from .helpers import (
 )
 from .pipeline import combine_and_vectorize
 from .resources import ResourceCatalogue
-from .models import (
+from .robots import DrawingCommand, coordinator, enqueue_drawing
+from .sketch_models import (
     _LOADABLE_STATES,
     Admin,
     Client,
@@ -117,7 +117,7 @@ class Manager:
             try:
                 metas.append(Sketch.from_meta(json.loads(path.read_text())))
             except Exception as exc:  # noqa: BLE001
-                print(f"[v2] skipping unreadable sketch meta {path.name}: {exc}")
+                print(f"[sketches] skipping unreadable sketch meta {path.name}: {exc}")
         # Oldest first so each client's sketch_ids stay in submission order.
         for sketch in sorted(metas, key=lambda s: s.created):
             if sketch.state not in _LOADABLE_STATES:
@@ -142,7 +142,7 @@ class Manager:
             data = json.loads(SESSIONS_FILE.read_text())
             self.active_sessions = set(data.get("sessions", []))
         except Exception as exc:  # noqa: BLE001
-            print(f"[v2] could not load sessions from {SESSIONS_FILE.name}: {exc}")
+            print(f"[sketches] could not load sessions from {SESSIONS_FILE.name}: {exc}")
 
     def _persist_sessions(self) -> None:
         SESSIONS_FILE.write_text(
@@ -159,7 +159,7 @@ class Manager:
             data = json.loads(HISTORY_CLEARED_FILE.read_text())
             self._history_cleared_at = data.get("cleared_at", "")
         except Exception as exc:  # noqa: BLE001
-            print(f"[v2] could not load history cutoff from {HISTORY_CLEARED_FILE.name}: {exc}")
+            print(f"[sketches] could not load history cutoff from {HISTORY_CLEARED_FILE.name}: {exc}")
 
     def clear_all_history(self) -> int:
         """Clear the public gallery feed's replay backlog and persist a durable
@@ -494,7 +494,7 @@ class Manager:
             return
         needed = TRIO_SIZE - len(group.trio_ids)
         borrowed = random.sample(candidates, min(needed, len(candidates)))
-        print(f"[v2] topping up stale trio {group.members} with {borrowed}")
+        print(f"[sketches] topping up stale trio {group.members} with {borrowed}")
         if group.fill(borrowed):
             self._launch(group)
 
@@ -524,7 +524,7 @@ class Manager:
             # status, so a hard failure here currently leaves the trio stuck in
             # "combining" on the client. We log loudly; adding an error status
             # (a client-side change) is the recommended fix.
-            print(f"[v2] combine pipeline failed for {trio_ids}: {exc}")
+            print(f"[sketches] combine pipeline failed for {trio_ids}: {exc}")
             return
 
         # The locator is a fresh, non-content-addressed id: the served SVG doesn't
@@ -626,7 +626,7 @@ class Manager:
                 break
             if ROBOT_ASSIGN_TIMEOUT and waited >= ROBOT_ASSIGN_TIMEOUT:
                 print(
-                    f"[v2] {job.jobId} still unassigned after {waited:.0f}s; "
+                    f"[sketches] {job.jobId} still unassigned after {waited:.0f}s; "
                     "completing client while it stays queued for the next bot"
                 )
                 break
@@ -634,7 +634,7 @@ class Manager:
             waited += ROBOT_POLL_INTERVAL
 
         if assigned is not None:
-            print(f"[v2] {job.jobId} claimed by robot '{assigned}'")
+            print(f"[sketches] {job.jobId} claimed by robot '{assigned}'")
             for sketch in trio:
                 sketch.state = "complete"
                 color = coordinator.color_for_robot(assigned)

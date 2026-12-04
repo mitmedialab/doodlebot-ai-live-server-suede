@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-Sketch Server: mounts the v2 routes (v2.py), the robot coordinator
+Sketch Server: mounts the sketch-flow routes (sketches.py), the robot coordinator
 (robots.py), and the cached front-end pages (pages.py).
 """
 
+import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import uvicorn
 
+from . import pages, robots, sketches
 from .config import ADMIN_TOKEN, OPENAI_API_KEY
-from . import pages, robots, v2
 
 app = FastAPI()
 
@@ -21,7 +21,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (pages, robots, v2):
+for module in (pages, robots, sketches):
     app.include_router(module.router)
 
 

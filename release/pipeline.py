@@ -6,7 +6,7 @@ calls is module-level state, shared by every caller in the process. That matches
 what it protects: OpenAI's rate limit applies to the whole API key, not to any
 one caller. The flip side is that a test (or a second caller) shares the
 server's slots and limit; if that starts to matter, move the gate onto an object
-the caller creates (see .claude/learning/decisions in the client repo).
+the caller creates.
 """
 
 from __future__ import annotations
@@ -15,9 +15,7 @@ import asyncio
 import base64
 from datetime import datetime, timezone
 
-from ..combine import Combine
-from ..robots import DrawingCommand
-from ..storage import StoredResource, storage
+from .combine import Combine
 from .config import (
     COMBINE_MAX_RETRIES,
     COMBINE_MODEL,
@@ -27,6 +25,8 @@ from .config import (
 )
 from .drawing import _vectorize_for_robot
 from .retry import _combine_backoff, _is_retryable
+from .robots import DrawingCommand
+from .storage import StoredResource, storage
 
 # Process-wide gate bounding concurrent OpenAI combine calls. Built lazily in the
 # running loop (see _combine_gate).
@@ -67,7 +67,7 @@ async def combine_and_vectorize(
             return commands
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
-            print(f"[v2] combine/vectorize attempt {attempt} failed: {exc}")
+            print(f"[sketches] combine/vectorize attempt {attempt} failed: {exc}")
     assert last_exc is not None
     raise last_exc
 
@@ -111,7 +111,7 @@ async def _combine_call(images: list[bytes]) -> str:
                 raise
             delay = _combine_backoff(attempt, exc)
             print(
-                f"[v2] combine call hit {type(exc).__name__} "
+                f"[sketches] combine call hit {type(exc).__name__} "
                 f"(attempt {attempt}/{COMBINE_MAX_RETRIES}); "
                 f"retrying in {delay:.1f}s"
             )

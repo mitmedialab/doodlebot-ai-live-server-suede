@@ -9,7 +9,7 @@ class Combine:
     @classmethod
     def openai_s3(cls, model_id: str, images: list[bytes], prompt: str) -> str:
         """Combine raw PNG bytes (e.g. pulled from S3) into one image; returns
-        it base64-encoded. Takes bytes rather than disk paths, so the v2
+        it base64-encoded. Takes bytes rather than disk paths, so the sketch
         pipeline never needs the trio on local disk. The OpenAI SDK accepts
         ``(filename, bytes, content_type)`` tuples anywhere it accepts a file
         handle."""
