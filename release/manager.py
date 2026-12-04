@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
-import json
 import random
 import time
 import uuid
@@ -18,11 +17,8 @@ from pydantic import BaseModel
 from .commands import DrawingCommand
 from .config import (
     AUTO_SESSION_PREFIX,
-    HISTORY_CLEARED_FILE,
     ROBOT_ASSIGN_TIMEOUT,
     ROBOT_POLL_INTERVAL,
-    SESSIONS_FILE,
-    SKETCH_META_DIR,
     TRIO_FILL_AFTER,
     TRIO_SIZE,
     VECTORIZATION_OPTIONS,
@@ -42,6 +38,7 @@ from .sketch_models import (
     _Group,
     _PendingVectorization,
 )
+from .sketch_store import SketchStore
 
 
 def _now() -> str:
@@ -81,7 +78,8 @@ class Manager:
     """
 
     def __init__(self) -> None:
-        SKETCH_META_DIR.mkdir(parents=True, exist_ok=True)  # also creates DATA_DIR
+        # Local-disk records: sketch metas, active sessions, gallery cutoff.
+        self.store = SketchStore()
         self.clients: dict[str, Client] = {}
         self.sketches: dict[str, Sketch] = {}
         # Servable resources + their presigned-URL cache (see resources.py).
@@ -131,17 +129,11 @@ class Manager:
         The resource catalogue is enumerated from S3 (blocking, but this runs at
         construction time before the event loop is serving)."""
         self.catalogue.load()
-        self._load_sessions()
-        self._load_history_cutoff()
+        self.active_sessions = self.store.load_sessions()
+        self._history_cleared_at = self.store.load_history_cutoff()
 
-        metas: list[Sketch] = []
-        for path in sorted(SKETCH_META_DIR.glob("*.json")):
-            try:
-                metas.append(Sketch.from_meta(json.loads(path.read_text())))
-            except Exception as exc:  # noqa: BLE001
-                print(f"[sketches] skipping unreadable sketch meta {path.name}: {exc}")
         # Oldest first so each client's sketch_ids stay in submission order.
-        for sketch in sorted(metas, key=lambda s: s.created):
+        for sketch in self.store.load_sketches():
             if sketch.state not in _LOADABLE_STATES:
                 continue
             self.sketches[sketch.id] = sketch
@@ -154,34 +146,7 @@ class Manager:
                 for payload in sketch.events:
                     self._all_history.append(payload.encode())
 
-    # -- sessions -----------------------------------------------------------
-
-    def _load_sessions(self) -> None:
-        """Restore the admin's active session tokens from disk (empty if none)."""
-        if not SESSIONS_FILE.exists():
-            return
-        try:
-            data = json.loads(SESSIONS_FILE.read_text())
-            self.active_sessions = set(data.get("sessions", []))
-        except Exception as exc:  # noqa: BLE001
-            print(f"[sketches] could not load sessions from {SESSIONS_FILE.name}: {exc}")
-
-    def _persist_sessions(self) -> None:
-        SESSIONS_FILE.write_text(
-            json.dumps({"sessions": sorted(self.active_sessions)})
-        )
-
-    # -- gallery history cutoff --------------------------------------------
-
-    def _load_history_cutoff(self) -> None:
-        """Restore the last gallery-clear timestamp from disk (empty if never)."""
-        if not HISTORY_CLEARED_FILE.exists():
-            return
-        try:
-            data = json.loads(HISTORY_CLEARED_FILE.read_text())
-            self._history_cleared_at = data.get("cleared_at", "")
-        except Exception as exc:  # noqa: BLE001
-            print(f"[sketches] could not load history cutoff from {HISTORY_CLEARED_FILE.name}: {exc}")
+    # -- gallery history + sessions ------------------------------------------
 
     def clear_all_history(self) -> int:
         """Clear the public gallery feed's replay backlog and persist a durable
@@ -194,9 +159,7 @@ class Manager:
         feed on the next load."""
         dropped = len(self._all_history)
         self._history_cleared_at = _now()
-        HISTORY_CLEARED_FILE.write_text(
-            json.dumps({"cleared_at": self._history_cleared_at})
-        )
+        self.store.save_history_cutoff(self._history_cleared_at)
         self._all_history.clear()
         return dropped
 
@@ -214,7 +177,7 @@ class Manager:
         desired list) and persist it. Blank tokens are dropped. Only gates *new*
         submissions — sketches already in the pipeline are unaffected."""
         self.active_sessions = {s for s in sessions if s}
-        self._persist_sessions()
+        self.store.save_sessions(self.active_sessions)
 
     # -- clients ------------------------------------------------------------
 
@@ -347,11 +310,6 @@ class Manager:
             self._request_sketch_approval(sketch)
         return SketchResponse(sketch=sketch_id)
 
-    def _persist(self, sketch: Sketch) -> None:
-        """Write the sketch's current state + event log to disk. Small JSON, so
-        a synchronous write on the event loop is fine."""
-        (SKETCH_META_DIR / f"{sketch.id}.json").write_text(json.dumps(sketch.to_meta()))
-
     # -- event emission -----------------------------------------------------
 
     def _emit(self, sketch: Sketch, payload: ClientSSEPayload) -> None:
@@ -361,7 +319,7 @@ class Manager:
         # each call site having to thread it through.
         payload.session = sketch.session
         sketch.events.append(payload)
-        self._persist(sketch)
+        self.store.save_sketch(sketch)
         data = payload.encode()
         owner = self.clients.get(sketch.client_id)
         if owner is not None:
