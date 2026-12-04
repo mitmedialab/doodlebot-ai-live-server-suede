@@ -8,9 +8,10 @@ from typing import Sequence, cast
 import numpy as np
 from PIL import Image
 
-from ..robots import DrawingCommand, parse_commands
-from ..svg import commands_to_svg, DrawingCommand as VectorDrawingCommand
-from ..vectorize import run_vectorization
+from .robots import DrawingCommand, parse_commands
+from .svg import DrawingCommand as VectorDrawingCommand
+from .svg import commands_to_svg
+from .vectorize import run_vectorization
 
 
 def _commands_to_svg(commands: Sequence[VectorDrawingCommand]):

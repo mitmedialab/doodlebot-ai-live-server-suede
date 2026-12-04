@@ -1,4 +1,4 @@
-"""v2 wire types (mirroring the client) and the server-side domain model."""
+"""Sketch-flow wire types (mirroring the client) and the server-side domain model."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel
 
-from ..robots import DrawingCommand, TestShape
 from .config import TRIO_SIZE
+from .robots import DrawingCommand, TestShape
 
 if TYPE_CHECKING:
-    from .core import Manager
+    from .manager import Manager
 
 
 # --- Wire types (must mirror the client's types) ---------------------------

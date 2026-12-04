@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import time
 
-from ..storage import StoredResource, storage
 from .config import PRESIGN_REFRESH_MARGIN, PRESIGN_TTL
+from .storage import StoredResource, storage
 
 
 class ResourceCatalogue:

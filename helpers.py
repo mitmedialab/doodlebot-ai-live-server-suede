@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from .config import AUTO_SESSION_PREFIX
-from .models import Admin, _PendingVectorization
+from .sketch_models import Admin, _PendingVectorization
 
 # --- admin feed encoding ---------------------------------------------------
 

@@ -818,7 +818,7 @@ class _Coordinator:
 
         A job counts as assigned once it's either staged on a bot (a placement
         was found and the bot will collect it on its next check-in) or already
-        recorded as a placed drawing. Callers (e.g. the v2 pipeline) poll this to
+        recorded as a placed drawing. Callers (e.g. the sketch pipeline) poll this to
         learn when a real Doodlebot has taken the drawing."""
         with self._lock:
             for record in self._robots.values():
