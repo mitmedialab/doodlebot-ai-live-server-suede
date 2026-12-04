@@ -791,7 +791,7 @@ def test_gallery_history_clear_is_admin_gated_and_durable(client: TestClient) ->
     # Both per-sketch metas stay on disk (so per-client replay is unaffected) —
     # only the gallery history respects the cutoff.
     reloaded = manager_mod.Manager()
-    replayed_ids = {json.loads(frame)["sketch"] for frame in reloaded._all_history}
+    replayed_ids = {json.loads(frame)["sketch"] for frame in reloaded.all_feed.history}
     assert sid_pre not in replayed_ids
     assert sid_post in replayed_ids
     assert sid_pre in reloaded.sketches and sid_post in reloaded.sketches
