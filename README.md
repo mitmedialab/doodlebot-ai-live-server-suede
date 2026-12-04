@@ -37,7 +37,7 @@ combine step, the vectorizer, and a live model of every physical canvas
                           DOODLEBOTS draw on the physical canvas
 ```
 
-Sessions named with the `V2_AUTO_SESSION_PREFIX` prefix (default `auto`) skip the
+Sessions named with the `AUTO_SESSION_PREFIX` prefix (default `auto`) skip the
 admin: sketches are approved on submission and the vectorization with the fewest
 commands is picked automatically.
 
@@ -46,18 +46,25 @@ commands is picked automatically.
 ## Modules
 
 `app.py` is the entry point: it builds the `FastAPI` app, adds CORS, and mounts
-the routers of `pages.py`, `robots.py` and `v2.py`.
+the routers of `pages.py`, `robots.py` and `sketches.py`.
 
 | Module | Responsibility | Key endpoints |
 |---|---|---|
-| `v2.py` | Sketch intake, moderation, trio grouping, combine → vectorize pipeline, client + admin SSE | `GET /client`, `POST /sketch`, `GET /resource/{id}`, `GET /events`, `/events/all`, `/admin/*` |
+| `sketches.py` | Sketch intake, moderation, trio grouping, combine → vectorize pipeline, client + admin SSE | `GET /client`, `POST /sketch`, `GET /resource/{id}`, `GET /events`, `/events/all`, `/admin/*` |
 | `robots.py` | Robot polling protocol, job queue, placement coordinator | `GET/POST /api/robots/*`, `POST /api/robots/checkin` |
 | `pages.py` | Serves front-end pages (fetched from `STATIC_HOST`, cached on disk) | `GET /`, `/admin`, `/robots`, …, `/static/bust` |
 
 Shared code (no routes):
 
-- **`config.py`** — env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, `STATIC_HOST`) and
-  the `static/` page cache dir.
+- **`config.py`** — env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, `STATIC_HOST`), the
+  `static/` page cache dir, and the sketch flow's tunables and `data/` paths.
+- **`manager.py`** — `Manager`, the single owner of all live sketch-flow state.
+- **`sketch_models.py`** — sketch-flow wire types (mirroring the client) and domain model.
+- **`pipeline.py`** — combine + vectorize a trio into robot drawing commands.
+- **`resources.py`** — the catalogue of servable resources and presigned-URL cache.
+- **`drawing.py`** — vectorize combined PNGs for the robot; render commands to SVG.
+- **`retry.py`** — retry/backoff policy for the OpenAI combine call.
+- **`helpers.py`** — small stateless helpers (timestamps, session and data-URL parsing).
 - **`common.py`** — admin auth (`require_admin`) and `SuccessResponse`.
 - **`storage.py`** — S3 storage for sketch and vectorization images.
 - **`combine.py`** — `Combine.openai_s3`, the call that merges a trio into one image.
@@ -74,9 +81,9 @@ There is **no database**. State lives in three places:
 
 1. **S3** (`storage.py`) — sketch PNGs, vectorization SVGs and combined images.
    `GET /resource/{id}` redirects to a presigned S3 URL.
-2. **Local disk** under `V2_DATA_DIR` (default `v2_data/`) — one JSON file per
+2. **Local disk** under `DATA_DIR` (default `data/`) — one JSON file per
    sketch (its state and event log), the active session tokens, and the gallery
-   history cutoff. On startup `v2.py` rebuilds its state from these plus the S3
+   history cutoff. On startup `manager.py` rebuilds its state from these plus the S3
    listing, so the server **needs S3 credentials to start**.
 3. **In-memory** — SSE subscribers, pending approvals, and the robot
    coordinator's placed drawings + job queue (`robots.py`). The robot state
@@ -87,7 +94,7 @@ There is **no database**. State lives in three places:
 ### Auth
 
 Admin endpoints call `require_admin(req)`, which checks an `X-Admin-Token`
-header **or** `?token=` query param against `ADMIN_TOKEN`. The phone-facing v2
+header **or** `?token=` query param against `ADMIN_TOKEN`. The phone-facing sketch
 routes, page loads, `GET /api/robots/markers` and `POST /api/robots/checkin`
 (the bots have no token) are public.
 
@@ -207,8 +214,21 @@ dir as a module (`python -m server.app`), binding `0.0.0.0:5000`.
 The container publishes host **5001 → container 5000** (macOS AirPlay squats on
 5000). Env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, `STATIC_HOST`, and the S3
 settings `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`)
-are read from the host; `ADMIN_TOKEN` defaults to `test` if unset. `v2_data/` is
+are read from the host; `ADMIN_TOKEN` defaults to `test` if unset. `data/` is
 bind-mounted for persistence.
+
+> **TODO (production deploy):** the live server is started from
+> `doodlebot.media.mit.edu/docker/compose.yml`, not this repo's `compose.yml`. When
+> deploying the version that renamed `v2_data/` → `data/`, in that file's `volumes:`:
+>
+> - change the container side of the data mount from `/app/server/v2_data` to
+>   `/app/server/data` (the host folder can keep its `v2_data` name), **in the same
+>   deploy as the new code**. Otherwise the server writes to an unmounted folder,
+>   starts with no sessions, and loses everything when the container is recreated;
+> - remove the old v1 mounts (`presets.json`, `combined`, `pending`, `sketches`).
+>
+> After deploying, check the sketch count under the data folder is unchanged and the
+> admin page still shows the active sessions. Then delete this note.
 
 ### Front-end pages
 
