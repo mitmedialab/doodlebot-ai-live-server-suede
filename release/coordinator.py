@@ -113,6 +113,32 @@ def _build_canvas(cfg: CanvasConfig) -> Canvas:
     )
 
 
+def placement_settings(pc: PlacementConfig) -> PlacementSettings:
+    """Recover the wire ``PlacementSettings`` from a region's engine ``PlacementConfig``.
+
+    The inverse of the transform in ``_build_canvas``: that expands ``angleStepDeg``
+    into the explicit ``angles_deg`` tuple (0, step, 2·step, …), so the step is just
+    the spacing between its first two entries; every other field maps one-to-one.
+    """
+    angles = pc.angles_deg
+    if len(angles) >= 2:
+        angle_step = angles[1] - angles[0]
+    elif angles:
+        angle_step = 360.0
+    else:
+        angle_step = PlacementSettings().angleStepDeg
+    return PlacementSettings(
+        cellMm=pc.cell_mm,
+        penMm=pc.pen_mm,
+        clearanceMm=pc.clearance_mm,
+        searchStepCells=pc.search_step_cells,
+        angleStepDeg=angle_step,
+        strategy=pc.strategy,
+        targetFootprintMm=pc.target_footprint_mm,
+        minFootprintScale=pc.min_footprint_scale,
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Coordinator — ready pool, job queue, and placement against canvas occupancy
 # --------------------------------------------------------------------------- #
@@ -408,6 +434,11 @@ class _Coordinator:
     def canvases(self) -> list[Canvas]:
         with self._lock:
             return self._store.all()
+
+    def drawings(self, canvas_id: str) -> list[PlacedDrawing]:
+        """A snapshot of the drawings placed on ``canvas_id`` (empty if none)."""
+        with self._lock:
+            return list(self._drawings.get(canvas_id, []))
 
     def set_canvas(self, cfg: CanvasConfig) -> None:
         with self._lock:
@@ -950,29 +981,3 @@ def enqueue_drawing(
     coordinator.enqueue(job)
     print(f"[robots] queued {job.jobId} ({len(commands)} commands)")
     return job
-
-
-def _placement_settings(pc: PlacementConfig) -> PlacementSettings:
-    """Recover the wire ``PlacementSettings`` from a region's engine ``PlacementConfig``.
-
-    The inverse of the transform in ``_build_canvas``: that expands ``angleStepDeg``
-    into the explicit ``angles_deg`` tuple (0, step, 2·step, …), so the step is just
-    the spacing between its first two entries; every other field maps one-to-one.
-    """
-    angles = pc.angles_deg
-    if len(angles) >= 2:
-        angle_step = angles[1] - angles[0]
-    elif angles:
-        angle_step = 360.0
-    else:
-        angle_step = PlacementSettings().angleStepDeg
-    return PlacementSettings(
-        cellMm=pc.cell_mm,
-        penMm=pc.pen_mm,
-        clearanceMm=pc.clearance_mm,
-        searchStepCells=pc.search_step_cells,
-        angleStepDeg=angle_step,
-        strategy=pc.strategy,
-        targetFootprintMm=pc.target_footprint_mm,
-        minFootprintScale=pc.min_footprint_scale,
-    )

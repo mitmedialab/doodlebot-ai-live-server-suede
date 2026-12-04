@@ -34,7 +34,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from .commands import Point
 from .common import require_admin
-from .coordinator import _placement_settings, coordinator, enqueue_drawing
+from .coordinator import coordinator, enqueue_drawing, placement_settings
 from .robot_models import (
     ArucoMarker,
     CanvasConfig,
@@ -94,11 +94,11 @@ async def get_canvases(request: Request) -> Canvases:
     require_admin(request)
     items: list[Canvases.Item] = []
     for c in coordinator.canvases():
-        drawings = coordinator._drawings.get(c.id, [])
+        drawings = coordinator.drawings(c.id)
         # Placement is shared across a canvas's regions; recover it from the first
         # (or fall back to defaults for a region-less canvas).
         placement = (
-            _placement_settings(c.regions[0].config)
+            placement_settings(c.regions[0].config)
             if c.regions
             else PlacementSettings()
         )
@@ -130,7 +130,7 @@ async def get_canvases(request: Request) -> Canvases:
                     for r in c.regions
                 ],
                 placement=placement,
-                drawings=list(drawings),
+                drawings=drawings,
                 freeFractionByRegion=coordinator.free_fractions(c.id),
             )
         )
