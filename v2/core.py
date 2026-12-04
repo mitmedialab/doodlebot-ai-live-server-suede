@@ -14,11 +14,8 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from ..robots import DrawingCommand, coordinator, enqueue_drawing
-from ..storage import StoredResource, storage
 from .config import (
     HISTORY_CLEARED_FILE,
-    PRESIGN_REFRESH_MARGIN,
-    PRESIGN_TTL,
     ROBOT_ASSIGN_TIMEOUT,
     ROBOT_POLL_INTERVAL,
     SESSIONS_FILE,
@@ -36,6 +33,7 @@ from .helpers import (
     _vectorization_payload,
 )
 from .pipeline import combine_and_vectorize
+from .resources import ResourceCatalogue
 from .models import (
     _LOADABLE_STATES,
     Admin,
@@ -64,10 +62,8 @@ class Manager:
     def __init__(self) -> None:
         self.clients: dict[str, Client] = {}
         self.sketches: dict[str, Sketch] = {}
-        self.resources: dict[str, StoredResource] = {}
-        # Cache of minted presigned URLs: resource_id -> (url, created_monotonic).
-        # See resource_redirect() for the refresh/expiry policy.
-        self._presigned: dict[str, tuple[str, float]] = {}
+        # Servable resources + their presigned-URL cache (see resources.py).
+        self.catalogue = ResourceCatalogue()
         # The trio currently being assembled for each session (sketches from
         # different sessions never mix). A new one is started as soon as the
         # previous one fills. See _forming_group.
@@ -112,7 +108,7 @@ class Manager:
 
         The resource catalogue is enumerated from S3 (blocking, but this runs at
         construction time before the event loop is serving)."""
-        self.resources = storage.list_resources()
+        self.catalogue.load()
         self._load_sessions()
         self._load_history_cutoff()
 
@@ -274,66 +270,6 @@ class Manager:
         for queue in self._admin_subscribers:
             queue.put_nowait(data)
 
-    # -- resources ----------------------------------------------------------
-
-    def get_resource(self, resource_id: str) -> StoredResource | None:
-        return self.resources.get(resource_id)
-
-    def resource_redirect(self, resource_id: str) -> tuple[str, int] | None:
-        """Resolve a resource to a presigned S3 URL to redirect to, plus the
-        max-age (seconds) the redirect itself may be cached for.
-
-        Returns ``None`` for an unknown resource. A URL is reused from the cache
-        until it's within PRESIGN_REFRESH_MARGIN of expiry, so repeated requests
-        for the same blob point a browser at the same S3 URL (cache-friendly);
-        the returned max-age always leaves at least PRESIGN_REFRESH_MARGIN of the
-        URL's life, so a cached redirect never resolves to a dead URL.
-
-        generate_presigned_url is a local computation (no network), so this is
-        safe to call straight from the event loop."""
-        stored = self.resources.get(resource_id)
-        if stored is None:
-            return None
-        now = time.monotonic()
-        cached = self._presigned.get(resource_id)
-        if cached is None or now - cached[1] >= PRESIGN_TTL - PRESIGN_REFRESH_MARGIN:
-            url = storage.presigned_url(stored.key, expires=PRESIGN_TTL)
-            self._presigned[resource_id] = (url, now)
-            age = 0.0
-        else:
-            url, created = cached
-            age = now - created
-        max_age = int(PRESIGN_TTL - PRESIGN_REFRESH_MARGIN - age)
-        return url, max(max_age, 0)
-
-    def _store_resource(self, body: bytes, content_type: str) -> str:
-        """Content-address ``body``, upload it to S3, and register it as
-        servable. Returns the resource id (sha256 hex). Idempotent.
-
-        Blocking (S3 PUT) — call it via ``asyncio.to_thread`` from async code."""
-        resource_id = storage.put_resource(body, content_type)
-        if resource_id not in self.resources:
-            self.resources[resource_id] = StoredResource(
-                key=storage.resource_key(resource_id, content_type),
-                content_type=content_type,
-            )
-        return resource_id
-
-    def _register_resource_at(
-        self, resource_id: str, body: bytes, content_type: str
-    ) -> None:
-        """Upload ``body`` under a caller-chosen ``resource_id`` and register it as
-        servable. Unlike ``_store_resource`` the id is *not* the content hash — it's
-        a stable locator handed out ahead of the bytes (an admin-approved
-        vectorization; see _request_vectorization_approval).
-
-        Blocking (S3 PUT) — call it via ``asyncio.to_thread`` from async code."""
-        storage.put_resource_at(resource_id, body, content_type)
-        self.resources[resource_id] = StoredResource(
-            key=storage.resource_key(resource_id, content_type),
-            content_type=content_type,
-        )
-
     # -- sketches -----------------------------------------------------------
 
     async def store_sketch(
@@ -373,7 +309,7 @@ class Manager:
         # Upload off the event loop (S3 PUT is blocking). The POST only returns
         # after this completes, so by the time the client has the id and requests
         # /resource, the blob is registered and live.
-        await asyncio.to_thread(self._store_resource, body, content_type)
+        await asyncio.to_thread(self.catalogue.store, body, content_type)
 
         # The creation event materialises the pipeline on the client. (A live
         # submission already created it eagerly and treats this as a no-op; a
@@ -552,7 +488,7 @@ class Manager:
             if s.session == group.session
             and s.verdict == "approved"
             and s.id not in in_trio
-            and s.id in self.resources
+            and self.catalogue.has(s.id)
         ]
         if not candidates:
             return
@@ -571,7 +507,7 @@ class Manager:
         picks; in an auto session the option with the fewest commands is chosen
         and finalized straight away."""
         trio_ids = list(group.trio_ids)
-        trio_resources = [self.resources[sid] for sid in trio_ids]
+        trio_resources = [self.catalogue.get(sid) for sid in trio_ids]
 
         try:
             # Two independent combine+vectorize runs (the image model is
@@ -650,7 +586,7 @@ class Manager:
 
         svg = _render_commands_svg(commands)
         await asyncio.to_thread(
-            self._register_resource_at, pending.id, svg.encode("utf-8"), "image/svg+xml"
+            self.catalogue.store_at, pending.id, svg.encode("utf-8"), "image/svg+xml"
         )
 
         for sketch in trio:
