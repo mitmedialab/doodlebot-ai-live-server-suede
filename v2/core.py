@@ -3,28 +3,20 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
 import json
 import random
 import time
 import uuid
-from datetime import datetime, timezone
 from typing import Any, Coroutine
 
 from fastapi import HTTPException
 from pydantic import BaseModel
 
-from ..combine import Combine
 from ..robots import DrawingCommand, coordinator, enqueue_drawing
 from ..storage import StoredResource, storage
 from .config import (
-    COMBINE_MAX_RETRIES,
-    COMBINE_MODEL,
-    COMBINE_PROMPT,
     HISTORY_CLEARED_FILE,
-    MAX_CONCURRENT_COMBINES,
-    PIPELINE_ATTEMPTS,
     PRESIGN_REFRESH_MARGIN,
     PRESIGN_TTL,
     ROBOT_ASSIGN_TIMEOUT,
@@ -35,7 +27,7 @@ from .config import (
     TRIO_SIZE,
     VECTORIZATION_OPTIONS,
 )
-from .drawing import _render_commands_svg, _vectorize_for_robot
+from .drawing import _render_commands_svg
 from .helpers import (
     _decode_data_url,
     _encode_admin,
@@ -43,6 +35,7 @@ from .helpers import (
     _now,
     _vectorization_payload,
 )
+from .pipeline import combine_and_vectorize
 from .models import (
     _LOADABLE_STATES,
     Admin,
@@ -54,7 +47,6 @@ from .models import (
     _Group,
     _PendingVectorization,
 )
-from .retry import _combine_backoff, _is_retryable
 
 
 class Manager:
@@ -82,10 +74,6 @@ class Manager:
         self._forming: dict[str, _Group] = {}
         # Keep strong references to background tasks so they aren't GC'd.
         self._tasks: set[asyncio.Task[None]] = set()
-        # Process-wide gate bounding concurrent OpenAI combine calls. Built lazily
-        # in the running loop (see _combine_gate).
-        self._combine_gate_sem: "asyncio.Semaphore | None" = None
-        self._combine_gate_loop: "asyncio.AbstractEventLoop | None" = None
         # Live subscribers to the public "all clients" feed (see subscribe_all).
         # Every ClientSSEPayload emitted for any client is fanned out here too, so
         # a gallery can watch the whole system. Unauthenticated: anyone may listen.
@@ -591,7 +579,7 @@ class Manager:
             # Run them concurrently; both must succeed to offer a real choice.
             options = await asyncio.gather(
                 *(
-                    self._combine_and_vectorize(trio_resources)
+                    combine_and_vectorize(trio_resources)
                     for _ in range(VECTORIZATION_OPTIONS)
                 )
             )
@@ -725,86 +713,6 @@ class Manager:
                     sketch,
                     ClientSSEPayload(sketch=sketch.id, robot="<invalid>"),
                 )
-
-    async def _combine_and_vectorize(
-        self, resources: list[StoredResource]
-    ) -> list[DrawingCommand]:
-        """Run the combine model over the trio and vectorize the result into the
-        low-geometry drawing commands (for admin review + robot dispatch). Retries
-        the whole (network + CPU) chain a couple of times before giving up.
-
-        No SVG is stored here: the servable image is only rendered once the admin
-        has approved (and possibly simplified) these commands — see
-        _finalize_vectorization."""
-        last_exc: Exception | None = None
-        for attempt in range(1, PIPELINE_ATTEMPTS + 1):
-            try:
-                # 1) Pull the trio's PNG bytes from S3, then combine them into a
-                #    single PNG (reuses combine.py's bytes-based entrypoint).
-                images = await asyncio.to_thread(
-                    lambda: [storage.read(r.key) for r in resources]
-                )
-                image_b64 = await self._combine_call(images)
-                combined_png = base64.b64decode(image_b64)
-
-                ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
-                await asyncio.to_thread(
-                    storage.put_combined_debug, combined_png, f"combined_{ts}.png"
-                )
-
-                # 2) Vectorize the combined drawing into the low-geometry robot
-                #    strokes. These are what the admin reviews and what ultimately
-                #    drives the robot.
-                commands = await asyncio.to_thread(_vectorize_for_robot, combined_png)
-                return commands
-            except Exception as exc:  # noqa: BLE001
-                last_exc = exc
-                print(f"[v2] combine/vectorize attempt {attempt} failed: {exc}")
-        assert last_exc is not None
-        raise last_exc
-
-    def _combine_gate(self) -> "asyncio.Semaphore":
-        """The process-wide semaphore bounding concurrent OpenAI combine calls.
-
-        Created lazily inside the running loop (and rebuilt if the loop changes,
-        e.g. between tests) so the semaphore is never awaited from a loop other
-        than the one it was created on."""
-        loop = asyncio.get_running_loop()
-        if self._combine_gate_sem is None or self._combine_gate_loop is not loop:
-            self._combine_gate_sem = asyncio.Semaphore(MAX_CONCURRENT_COMBINES)
-            self._combine_gate_loop = loop
-        return self._combine_gate_sem
-
-    async def _combine_call(self, images: list[bytes]) -> str:
-        """Run one COMBINE_MODEL combine, gated for concurrency and retried with
-        backoff on rate-limit / transient errors. Returns the combined PNG as
-        base64.
-
-        The gate is acquired *per attempt* and released while backing off, so a
-        rate-limited call frees its slot for others instead of holding it idle
-        through the wait."""
-        attempt = 0
-        while True:
-            attempt += 1
-            try:
-                # Gate only the OpenAI call — the rate-limited resource — so no
-                # more than MAX_CONCURRENT_COMBINES are ever in flight at once,
-                # however many trios are combining. S3 reads + vectorization
-                # aren't gated.
-                async with self._combine_gate():
-                    return await asyncio.to_thread(
-                        Combine.openai_s3, COMBINE_MODEL, images, COMBINE_PROMPT
-                    )
-            except Exception as exc:  # noqa: BLE001
-                if attempt > COMBINE_MAX_RETRIES or not _is_retryable(exc):
-                    raise
-                delay = _combine_backoff(attempt, exc)
-                print(
-                    f"[v2] combine call hit {type(exc).__name__} "
-                    f"(attempt {attempt}/{COMBINE_MAX_RETRIES}); "
-                    f"retrying in {delay:.1f}s"
-                )
-                await asyncio.sleep(delay)
 
     # -- task bookkeeping ---------------------------------------------------
 
