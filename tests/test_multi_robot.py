@@ -41,16 +41,25 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from release.robot_models import ArucoMarker, CanvasConfig, CheckIn, DrawingJob, PlacementSettings, RegionConfig  # noqa: E402
+from release.robot_models import (
+    ArucoMarker,
+    CanvasConfig,
+    CheckIn,
+    DrawingJob,
+    PlacementSettings,
+    RegionConfig,
+)  # noqa: E402
 from release.commands import Point, Pose  # noqa: E402
 from release.coordinator import _Coordinator  # noqa: E402
 
 VEC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vectorizations")
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "multi_robot")
+OUT_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "output", "multi_robot"
+)
 
-TARGET_MM = 200.0   # canvas target footprint size (server scales each drawing to it)
-DRAW_TICKS = 2      # ticks a robot spends "drawing" a job before it's ready again
-TICKS = 18          # total simulation ticks
+TARGET_MM = 200.0  # canvas target footprint size (server scales each drawing to it)
+DRAW_TICKS = 2  # ticks a robot spends "drawing" a job before it's ready again
+TICKS = 18  # total simulation ticks
 
 # tick -> how many drawings to enqueue at the start of that tick. Tick 0 is left
 # empty on purpose so the run opens with every robot ready-and-waiting; tick 1
@@ -60,8 +69,20 @@ ENQUEUE_SCHEDULE = {1: 8, 5: 5, 9: 4, 12: 3}
 # Two canvases, each split into two regions (one robot each) — 4 robots total.
 # alpha splits left/right, beta splits top/bottom, so both region shapes get tested.
 LAYOUT = [
-    {"id": "alpha", "w": 900.0, "h": 640.0, "split": "vertical", "robots": ["R1", "R2"]},
-    {"id": "beta", "w": 640.0, "h": 900.0, "split": "horizontal", "robots": ["R3", "R4"]},
+    {
+        "id": "alpha",
+        "w": 900.0,
+        "h": 640.0,
+        "split": "vertical",
+        "robots": ["R1", "R2"],
+    },
+    {
+        "id": "beta",
+        "w": 640.0,
+        "h": 900.0,
+        "split": "horizontal",
+        "robots": ["R3", "R4"],
+    },
 ]
 
 ROBOT_COLORS = {
@@ -130,7 +151,9 @@ def build_config(strategy: str) -> tuple[list[CanvasConfig], dict[str, RobotInfo
                     ArucoMarker(id=3, position=Point(x=0.0, y=h)),
                 ],
                 regions=regions,
-                placement=PlacementSettings(strategy=strategy, targetFootprintMm=TARGET_MM),
+                placement=PlacementSettings(
+                    strategy=strategy, targetFootprintMm=TARGET_MM
+                ),
             )
         )
     return canvases, robots
@@ -144,10 +167,10 @@ def build_config(strategy: str) -> tuple[list[CanvasConfig], dict[str, RobotInfo
 @dataclass
 class BotSim:
     info: RobotInfo
-    status: str = "ready"       # ready | drawing
+    status: str = "ready"  # ready | drawing
     ticks_left: int = 0
     job: Optional[str] = None
-    badge: str = "WAIT"         # WAIT | START | DRAW  (for the current frame)
+    badge: str = "WAIT"  # WAIT | START | DRAW  (for the current frame)
 
 
 def _find_drawing(coord: _Coordinator, canvas_id: str, job_id: str):
@@ -167,8 +190,15 @@ MARGIN = 24
 GAP = 56
 
 
-def _render_tick(path: str, tick: int, coord: _Coordinator, bots: dict[str, BotSim],
-                 queued: int, waiting: int, busy: int) -> None:
+def _render_tick(
+    path: str,
+    tick: int,
+    coord: _Coordinator,
+    bots: dict[str, BotSim],
+    queued: int,
+    waiting: int,
+    busy: int,
+) -> None:
     canvases = coord.canvases()
     scale = PANEL_MAX_PX / max(max(c.width, c.height) for c in canvases)
 
@@ -189,14 +219,23 @@ def _render_tick(path: str, tick: int, coord: _Coordinator, bots: dict[str, BotS
 
     # header
     d.text((MARGIN, 12), f"tick {tick:02d}", fill=(0, 0, 0))
-    d.text((MARGIN, 30), f"queued: {queued}   drawn: "
-           f"{sum(len(v) for v in coord._drawings.values())}", fill=(0, 0, 0))
+    d.text(
+        (MARGIN, 30),
+        f"queued: {queued}   drawn: {sum(len(v) for v in coord._drawings.values())}",
+        fill=(0, 0, 0),
+    )
     if busy >= len(bots):
-        d.text((MARGIN, 52), f"** all {busy} robots busy — {queued} job(s) queued & waiting **",
-               fill=(200, 80, 0))
+        d.text(
+            (MARGIN, 52),
+            f"** all {busy} robots busy — {queued} job(s) queued & waiting **",
+            fill=(200, 80, 0),
+        )
     elif waiting >= 2:
-        d.text((MARGIN, 52), f"** {waiting} robots ready & waiting (simultaneous check-ins) **",
-               fill=(200, 0, 0))
+        d.text(
+            (MARGIN, 52),
+            f"** {waiting} robots ready & waiting (simultaneous check-ins) **",
+            fill=(200, 0, 0),
+        )
 
     def bot_on(canvas_id: str) -> list[BotSim]:
         return [b for b in bots.values() if b.info.canvas_id == canvas_id]
@@ -214,7 +253,8 @@ def _render_tick(path: str, tick: int, coord: _Coordinator, bots: dict[str, BotS
         for r in c.regions:
             d.rectangle(
                 [to_px(r.x, r.y), to_px(r.x + r.width, r.y + r.height)],
-                outline=(170, 170, 170), width=1,
+                outline=(170, 170, 170),
+                width=1,
             )
             bot = bots.get(r.robot or "")
             col = ROBOT_COLORS.get(r.robot or "", (0, 0, 0))
@@ -226,13 +266,18 @@ def _render_tick(path: str, tick: int, coord: _Coordinator, bots: dict[str, BotS
         # committed drawings, coloured by the robot that made them
         for dr in coord._drawings.get(c.id, []):
             col = ROBOT_COLORS.get(dr.robot_name, (120, 120, 120))
-            active = any(b.job == dr.job_id and b.status == "drawing"
-                         for b in bots.values())
+            active = any(
+                b.job == dr.job_id and b.status == "drawing" for b in bots.values()
+            )
             width = 3 if active else 1
             for stroke in dr.strokes:
                 if len(stroke) >= 2:
-                    d.line([to_px(px, py) for px, py in stroke], fill=col,
-                           width=width, joint="curve")
+                    d.line(
+                        [to_px(px, py) for px, py in stroke],
+                        fill=col,
+                        width=width,
+                        joint="curve",
+                    )
 
         # robot markers at their pose (drawing → job anchor, else home)
         for b in bot_on(c.id):
@@ -243,7 +288,9 @@ def _render_tick(path: str, tick: int, coord: _Coordinator, bots: dict[str, BotS
             else:
                 pos = b.info.home
             mx, my = to_px(*pos)
-            d.ellipse([mx - 6, my - 6, mx + 6, my + 6], fill=col, outline=(255, 255, 255))
+            d.ellipse(
+                [mx - 6, my - 6, mx + 6, my + 6], fill=col, outline=(255, 255, 255)
+            )
 
     # footer: per-robot status table
     fy = int(HEADER_H + panel_area + 10)
@@ -253,13 +300,19 @@ def _render_tick(path: str, tick: int, coord: _Coordinator, bots: dict[str, BotS
         y = fy + 18 + i * 20
         d.rectangle([MARGIN, y + 2, MARGIN + 12, y + 14], fill=col)
         job = b.job or "-"
-        d.text((MARGIN + 20, y), f"{b.info.name}  {b.info.region_id:14s}  "
-               f"{b.status:8s}  {b.badge:6s}  job={job}", fill=(0, 0, 0))
+        d.text(
+            (MARGIN + 20, y),
+            f"{b.info.name}  {b.info.region_id:14s}  "
+            f"{b.status:8s}  {b.badge:6s}  job={job}",
+            fill=(0, 0, 0),
+        )
 
     img.save(path)
 
 
-def _render_occupancy(path: str, coord: _Coordinator, canvas_id: str, region_id: str) -> None:
+def _render_occupancy(
+    path: str, coord: _Coordinator, canvas_id: str, region_id: str
+) -> None:
     ink = coord.occupancy(canvas_id, region_id).ink
     arr = (255 - ink.astype("uint8") * 255).astype("uint8")
     Image.fromarray(arr, mode="L").resize(
@@ -278,7 +331,9 @@ def _build_gif(frame_paths: list[str], gif_path: str, duration_ms: int = 700) ->
         return
     pal_src = Image.open(frame_paths[len(frame_paths) // 2]).convert("RGB")
     palette = pal_src.convert("P", palette=Image.ADAPTIVE, colors=256)
-    frames = [Image.open(p).convert("RGB").quantize(palette=palette) for p in frame_paths]
+    frames = [
+        Image.open(p).convert("RGB").quantize(palette=palette) for p in frame_paths
+    ]
     durations = [duration_ms] * (len(frames) - 1) + [duration_ms * 3]
     frames[0].save(
         gif_path,
@@ -315,7 +370,9 @@ def run_sim(strategy: str = "scatter", seed: int = 0) -> dict:
     for tick in range(TICKS):
         # scripted enqueue burst (approvals arriving)
         for _ in range(ENQUEUE_SCHEDULE.get(tick, 0)):
-            coord.enqueue(DrawingJob(jobId=coord.next_job_id(), commands=next(vec_cycle)))
+            coord.enqueue(
+                DrawingJob(jobId=coord.next_job_id(), commands=next(vec_cycle))
+            )
             enqueued += 1
 
         waiting = 0
@@ -334,7 +391,12 @@ def run_sim(strategy: str = "scatter", seed: int = 0) -> dict:
                 )
             )
             if resp.action == "draw":
-                b.status, b.ticks_left, b.job, b.badge = "drawing", DRAW_TICKS, resp.jobId, "START"
+                b.status, b.ticks_left, b.job, b.badge = (
+                    "drawing",
+                    DRAW_TICKS,
+                    resp.jobId,
+                    "START",
+                )
             elif b.status == "drawing":
                 b.badge = "DRAW"
             else:
@@ -377,8 +439,9 @@ def run_sim(strategy: str = "scatter", seed: int = 0) -> dict:
 # --------------------------------------------------------------------------- #
 
 
-def _run_checks(coord: _Coordinator, robot_info: dict[str, RobotInfo],
-                enqueued: int) -> dict:
+def _run_checks(
+    coord: _Coordinator, robot_info: dict[str, RobotInfo], enqueued: int
+) -> dict:
     eps = 1.0  # mm tolerance for containment
     containment_violations: list[str] = []
     seen_jobs: dict[str, str] = {}
@@ -388,18 +451,24 @@ def _run_checks(coord: _Coordinator, robot_info: dict[str, RobotInfo],
         for dr in drawings:
             # unique placement
             if dr.job_id in seen_jobs:
-                duplicate_jobs.append(f"{dr.job_id} on {seen_jobs[dr.job_id]} & {dr.robot_name}")
+                duplicate_jobs.append(
+                    f"{dr.job_id} on {seen_jobs[dr.job_id]} & {dr.robot_name}"
+                )
             seen_jobs[dr.job_id] = dr.robot_name
 
             # containment within the owning robot's region
             region = coord._store.region_for_robot(dr.robot_name)
             if region is None:
-                containment_violations.append(f"{dr.job_id}: robot {dr.robot_name} has no region")
+                containment_violations.append(
+                    f"{dr.job_id}: robot {dr.robot_name} has no region"
+                )
                 continue
             for stroke in dr.strokes:
                 for x, y in stroke:
-                    if not (region.x - eps <= x <= region.x + region.width + eps
-                            and region.y - eps <= y <= region.y + region.height + eps):
+                    if not (
+                        region.x - eps <= x <= region.x + region.width + eps
+                        and region.y - eps <= y <= region.y + region.height + eps
+                    ):
                         containment_violations.append(
                             f"{dr.job_id} ({dr.robot_name}) point ({x:.0f},{y:.0f}) "
                             f"outside {region.id} "
@@ -428,8 +497,9 @@ def test_multi_robot_fleet():
     for strategy in ("scatter", "origin"):
         r = run_sim(strategy)
         assert r["max_simultaneous_waiting"] >= 2, f"never forced concurrent waits: {r}"
-        assert r["max_simultaneous_drawing"] == len(ROBOT_COLORS), \
+        assert r["max_simultaneous_drawing"] == len(ROBOT_COLORS), (
             f"never forced all bots busy at once: {r}"
+        )
         assert not r["duplicate_jobs"], r["duplicate_jobs"]
         assert not r["containment_violations"], r["containment_violations"][:5]
         assert r["conserved"], r
@@ -438,11 +508,13 @@ def test_multi_robot_fleet():
 if __name__ == "__main__":
     for strategy in ("scatter", "origin"):
         r = run_sim(strategy)
-        print(f"[{strategy}] enqueued={r['enqueued']} drawn={r['drawn']} "
-              f"queued={r['queued']} max_wait={r['max_simultaneous_waiting']} "
-              f"max_busy={r['max_simultaneous_drawing']} "
-              f"conserved={r['conserved']} dup={len(r['duplicate_jobs'])} "
-              f"containment_viol={len(r['containment_violations'])}")
+        print(
+            f"[{strategy}] enqueued={r['enqueued']} drawn={r['drawn']} "
+            f"queued={r['queued']} max_wait={r['max_simultaneous_waiting']} "
+            f"max_busy={r['max_simultaneous_drawing']} "
+            f"conserved={r['conserved']} dup={len(r['duplicate_jobs'])} "
+            f"containment_viol={len(r['containment_violations'])}"
+        )
         print(f"   gif -> {r['gif']}")
         for v in r["containment_violations"][:5]:
             print("   containment:", v)

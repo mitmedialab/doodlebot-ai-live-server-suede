@@ -564,9 +564,7 @@ class _Coordinator:
         still_queued.extend(deferred)
         self._queue = still_queued
 
-    def _score(
-        self, record: _RobotRecord, free: _FreeFractions
-    ) -> tuple[float, float]:
+    def _score(self, record: _RobotRecord, free: _FreeFractions) -> tuple[float, float]:
         idle = time.monotonic() - record.ready_since if record.ready_since else 0.0
         return (idle, free.for_robot(record.name) or 0.0)
 

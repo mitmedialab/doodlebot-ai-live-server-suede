@@ -34,7 +34,14 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from release.robot_models import ArucoMarker, CanvasConfig, CheckIn, DrawingJob, PlacementSettings, RegionConfig  # noqa: E402
+from release.robot_models import (
+    ArucoMarker,
+    CanvasConfig,
+    CheckIn,
+    DrawingJob,
+    PlacementSettings,
+    RegionConfig,
+)  # noqa: E402
 from release.commands import Point, Pose  # noqa: E402
 from release.coordinator import _Coordinator  # noqa: E402
 
@@ -164,9 +171,9 @@ def run(strategy: str = "scatter", seed: int = 0, active_buffer: int = 0):
     bot1_job_id = _enqueue(coord, commands0)
     _checkin(coord, "bot1", "ready")
     placed_after_bot1 = _placed(coord)
-    assert any(
-        dr.job_id == bot1_job_id for dr in placed_after_bot1
-    ), "bot1's job never got placed — nothing to test avoidance against"
+    assert any(dr.job_id == bot1_job_id for dr in placed_after_bot1), (
+        "bot1's job never got placed — nothing to test avoidance against"
+    )
     bot1_drawing = next(dr for dr in placed_after_bot1 if dr.job_id == bot1_job_id)
     bot1_bbox = _bbox(bot1_drawing)
 

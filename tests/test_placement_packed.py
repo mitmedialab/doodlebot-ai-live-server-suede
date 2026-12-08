@@ -42,7 +42,14 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from release.robot_models import ArucoMarker, CanvasConfig, CheckIn, DrawingJob, PlacementSettings, RegionConfig  # noqa: E402
+from release.robot_models import (
+    ArucoMarker,
+    CanvasConfig,
+    CheckIn,
+    DrawingJob,
+    PlacementSettings,
+    RegionConfig,
+)  # noqa: E402
 from release.commands import Point, Pose  # noqa: E402
 from release.coordinator import _Coordinator  # noqa: E402
 

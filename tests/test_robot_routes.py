@@ -55,7 +55,15 @@ def _canvas_body() -> dict:
         "general_buffer": 12.0,
         "markers": [{"id": 7, "position": {"x": 0.0, "y": 0.0}, "sizeMm": 80.0}],
         "regions": [
-            {"id": "r", "x": 0.0, "y": 0.0, "width": 2000.0, "height": 2000.0, "robot": BOT, "color": "#123456"}
+            {
+                "id": "r",
+                "x": 0.0,
+                "y": 0.0,
+                "width": 2000.0,
+                "height": 2000.0,
+                "robot": BOT,
+                "color": "#123456",
+            }
         ],
         "placement": {
             "cellMm": 4.0,
@@ -82,23 +90,36 @@ def _get_canvas(client: TestClient) -> dict:
 def test_canvas_config_round_trips() -> None:
     client = _client()
     body = _canvas_body()
-    assert client.post("/api/robots/canvases", json=body, headers=ADMIN).status_code == 200
+    assert (
+        client.post("/api/robots/canvases", json=body, headers=ADMIN).status_code == 200
+    )
 
     got = _get_canvas(client)
     assert got["placement"] == body["placement"]
     assert got["general_buffer"] == body["general_buffer"]
-    assert [(m["id"], m["position"], m["sizeMm"]) for m in got["markers"]] == [(7, {"x": 0.0, "y": 0.0}, 80.0)]
-    assert [(r["id"], r["robot"], r["color"]) for r in got["regions"]] == [("r", BOT, "#123456")]
+    assert [(m["id"], m["position"], m["sizeMm"]) for m in got["markers"]] == [
+        (7, {"x": 0.0, "y": 0.0}, 80.0)
+    ]
+    assert [(r["id"], r["robot"], r["color"]) for r in got["regions"]] == [
+        ("r", BOT, "#123456")
+    ]
     assert got["drawings"] == []
     assert got["freeFractionByRegion"] == {"r": 1.0}
 
 
 def test_handed_out_drawing_appears_on_canvas() -> None:
     client = _client()
-    assert client.post("/api/robots/canvases", json=_canvas_body(), headers=ADMIN).status_code == 200
+    assert (
+        client.post(
+            "/api/robots/canvases", json=_canvas_body(), headers=ADMIN
+        ).status_code
+        == 200
+    )
     client.delete("/api/robots/jobs", headers=ADMIN)  # start from an empty queue
 
-    job = client.post("/api/robots/jobs", json={"commands": _a_vectorization()}, headers=ADMIN)
+    job = client.post(
+        "/api/robots/jobs", json={"commands": _a_vectorization()}, headers=ADMIN
+    )
     assert job.status_code == 200, job.text
     job_id = job.json()["jobId"]
 

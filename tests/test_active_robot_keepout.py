@@ -243,9 +243,15 @@ def _scaled(commands: list, scale: float) -> list:
     out = []
     for c in commands:
         if c.kind == "line":
-            out.append(SimpleNamespace(kind="line", distance=c.distance * scale, penDown=c.penDown))
+            out.append(
+                SimpleNamespace(
+                    kind="line", distance=c.distance * scale, penDown=c.penDown
+                )
+            )
         elif c.kind == "arc":
-            out.append(SimpleNamespace(kind="arc", radius=c.radius * scale, degrees=c.degrees))
+            out.append(
+                SimpleNamespace(kind="arc", radius=c.radius * scale, degrees=c.degrees)
+            )
         else:
             out.append(c)
     return out
@@ -254,7 +260,10 @@ def _scaled(commands: list, scale: float) -> list:
 def _world_strokes(source: Source, p: Placement) -> list[Stroke]:
     """The ink the robot lays down for this placement (coordinator.py ``add_drawing``)."""
     return replay_to_world(
-        _scaled(source.commands, p.scale), p.anchor_x, p.anchor_y, source.heading0 + p.angle_deg
+        _scaled(source.commands, p.scale),
+        p.anchor_x,
+        p.anchor_y,
+        source.heading0 + p.angle_deg,
     )
 
 
@@ -272,11 +281,18 @@ def _place(
     """
     sized = replace(region, config=replace(region.config, target_footprint_mm=size_mm))
     canvas = replace(
-        world.canvas, regions=[sized if r.id == region.id else r for r in world.canvas.regions]
+        world.canvas,
+        regions=[sized if r.id == region.id else r for r in world.canvas.regions],
     )
     p = place(
-        canvas, sized, world.drawings, source.commands, source.heading0, source.span,
-        active=active, seed=seed,
+        canvas,
+        sized,
+        world.drawings,
+        source.commands,
+        source.heading0,
+        source.span,
+        active=active,
+        seed=seed,
     )
     return None if p is None else (p, _world_strokes(source, p))
 
@@ -332,7 +348,9 @@ def _studio(with_ink: bool = True) -> World:
             height=1000.0,
             general_buffer=GENERAL_BUFFER,
             regions=[
-                Region(id=i, x=x, y=y, width=500.0, height=500.0, robot=bot, config=_cfg())
+                Region(
+                    id=i, x=x, y=y, width=500.0, height=500.0, robot=bot, config=_cfg()
+                )
                 for i, x, y, bot in quads
             ],
         )
@@ -356,8 +374,24 @@ def _annex(with_ink: bool = True) -> World:
             height=500.0,
             general_buffer=GENERAL_BUFFER,
             regions=[
-                Region(id="west", x=0.0, y=0.0, width=500.0, height=500.0, robot="botE", config=_cfg()),
-                Region(id="east", x=500.0, y=0.0, width=500.0, height=500.0, robot="botF", config=_cfg()),
+                Region(
+                    id="west",
+                    x=0.0,
+                    y=0.0,
+                    width=500.0,
+                    height=500.0,
+                    robot="botE",
+                    config=_cfg(),
+                ),
+                Region(
+                    id="east",
+                    x=500.0,
+                    y=0.0,
+                    width=500.0,
+                    height=500.0,
+                    robot="botF",
+                    config=_cfg(),
+                ),
             ],
         )
     )
@@ -617,7 +651,9 @@ def _brute_sweep(region: Region, strokes: list[Stroke], body: RobotBody) -> np.n
     return covered
 
 
-def _body_rect(a: Point, b: Point, body: RobotBody, margin: float) -> Optional[list[Point]]:
+def _body_rect(
+    a: Point, b: Point, body: RobotBody, margin: float
+) -> Optional[list[Point]]:
     """The rectangle our chassis sweeps while the pen goes a -> b, inflated by
     ``margin`` — the same model the engine uses, written out independently."""
     dx, dy = b[0] - a[0], b[1] - a[1]
@@ -650,7 +686,10 @@ def _swept(region: Region, strokes: list[Stroke], body: RobotBody) -> np.ndarray
             poly = _body_rect(a, b, body, cell)
             if poly:
                 d.polygon(
-                    [((p[0] - region.x) / cell, (p[1] - region.y) / cell) for p in poly],
+                    [
+                        ((p[0] - region.x) / cell, (p[1] - region.y) / cell)
+                        for p in poly
+                    ],
                     fill=1,
                 )
     return np.array(img, dtype=bool)
@@ -665,7 +704,10 @@ def _ink(region: Region, strokes: list[Stroke]) -> np.ndarray:
     w = int(round(2 * (cfg.pen_mm / 2 + cfg.clearance_mm) / cfg.cell_mm)) + 1
     for s in strokes:
         d.line(
-            [((p[0] - region.x) / cfg.cell_mm, (p[1] - region.y) / cfg.cell_mm) for p in s],
+            [
+                ((p[0] - region.x) / cfg.cell_mm, (p[1] - region.y) / cfg.cell_mm)
+                for p in s
+            ],
             fill=1,
             width=w,
         )
@@ -753,14 +795,14 @@ def test_keepout_is_the_swept_body_and_never_under_covers():
         truth = _brute_sweep(tl, strokes, ROBOT_BODY)
 
         missed = truth & ~full
-        assert (
-            not missed.any()
-        ), f"{int(missed.sum())} cells the chassis actually covers were left free"
+        assert not missed.any(), (
+            f"{int(missed.sum())} cells the chassis actually covers were left free"
+        )
         # ...and the over-cover is only the one-cell margin, not slop.
         extra = int((full & ~truth).sum())
-        assert (
-            extra <= int(truth.sum()) * 0.15 + 200
-        ), f"keep-out over-covers by {extra} cells — more than the margin explains"
+        assert extra <= int(truth.sum()) * 0.15 + 200, (
+            f"keep-out over-covers by {extra} cells — more than the margin explains"
+        )
 
 
 def test_heading_changes_the_keepout():
@@ -888,7 +930,9 @@ def test_placement_lands_on_the_anchor():
     assert abs(first[0] - placement.anchor_x) < 1e-6
     assert abs(first[1] - placement.anchor_y) < 1e-6
     x0, y0, x1, y1 = _span(world)
-    assert tl.x <= x0 and x1 <= tl.x + tl.width and tl.y <= y0 and y1 <= tl.y + tl.height
+    assert (
+        tl.x <= x0 and x1 <= tl.x + tl.width and tl.y <= y0 and y1 <= tl.y + tl.height
+    )
 
 
 def test_place_is_unaffected_when_nobody_is_drawing():
@@ -903,7 +947,9 @@ def test_place_is_unaffected_when_nobody_is_drawing():
         tl = _subject(studio)
         out = []
         for i in range(4):
-            hit = _place(studio, tl, DRAWINGS[i % len(DRAWINGS)], 150.0, active=active, seed=7)
+            hit = _place(
+                studio, tl, DRAWINGS[i % len(DRAWINGS)], 150.0, active=active, seed=7
+            )
             if hit is None:
                 break
             placement, world = hit
@@ -914,9 +960,9 @@ def test_place_is_unaffected_when_nobody_is_drawing():
     idle = run({})
     assert idle, "nothing placed"
     for active in ({"botB": None}, {"botD": CORNER_ONLY}, {"botB": OUT_OF_REACH}):
-        assert (
-            run(active) == idle
-        ), f"{active!r} perturbed placement despite being out of reach"
+        assert run(active) == idle, (
+            f"{active!r} perturbed placement despite being out of reach"
+        )
 
 
 def test_active_keepout_composes_with_the_buffer():

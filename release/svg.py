@@ -273,4 +273,3 @@ def commands_to_svg(
         with open(output_path, "w") as f:
             f.write(svg)
     return svg
-

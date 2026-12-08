@@ -33,7 +33,13 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from release.robot_models import CanvasConfig, CheckIn, DrawingJob, PlacementSettings, RegionConfig  # noqa: E402
+from release.robot_models import (
+    CanvasConfig,
+    CheckIn,
+    DrawingJob,
+    PlacementSettings,
+    RegionConfig,
+)  # noqa: E402
 from release.commands import Pose  # noqa: E402
 from release.coordinator import _Coordinator  # noqa: E402
 
@@ -54,7 +60,9 @@ def _canvas() -> CanvasConfig:
         id="c",
         width=1000.0,
         height=1000.0,
-        regions=[RegionConfig(id="r", x=0.0, y=0.0, width=1000.0, height=1000.0, robot="bot")],
+        regions=[
+            RegionConfig(id="r", x=0.0, y=0.0, width=1000.0, height=1000.0, robot="bot")
+        ],
         placement=PlacementSettings(strategy="origin", targetFootprintMm=300.0),
     )
 

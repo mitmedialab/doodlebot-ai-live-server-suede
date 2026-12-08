@@ -169,7 +169,9 @@ class Renderer:
     def _px(self, x: float, y: float) -> tuple[float, float]:
         return (self.margin + x * self.scale, self.margin + 28 + y * self.scale)
 
-    def frame(self, regions, free: dict[str, float], drawings, tick: int, note: str) -> Image.Image:
+    def frame(
+        self, regions, free: dict[str, float], drawings, tick: int, note: str
+    ) -> Image.Image:
         img = Image.new("RGB", (self.W, self.H), (250, 250, 248))
         d = ImageDraw.Draw(img)
 
@@ -264,7 +266,9 @@ def run(seed: int, num_bots: int, scale: float, out_dir: pathlib.Path) -> None:
     renderer = Renderer(scale=scale)
     drawings: list[tuple[int, list]] = []  # (bot_index, world_strokes)
     frames: list[Image.Image] = [
-        renderer.frame(regions, coord.free_fractions(store_canvas.id), drawings, 0, "start")
+        renderer.frame(
+            regions, coord.free_fractions(store_canvas.id), drawings, 0, "start"
+        )
     ]
 
     # simulated bot state: when each bot finishes its current drawing, and how
@@ -295,7 +299,9 @@ def run(seed: int, num_bots: int, scale: float, out_dir: pathlib.Path) -> None:
         # top up the job queue (the "approval flow" producing vectorized doodles)
         while coord.snapshot().queuedJobs < SURPLUS:
             cmds = make_doodle(rng, region_max_extent)
-            coord.enqueue(robot_models.DrawingJob(jobId=coord.next_job_id(), commands=cmds))
+            coord.enqueue(
+                robot_models.DrawingJob(jobId=coord.next_job_id(), commands=cmds)
+            )
 
         work_queued = coord.snapshot().queuedJobs > 0
 

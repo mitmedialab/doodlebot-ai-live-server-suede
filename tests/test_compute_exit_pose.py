@@ -78,19 +78,28 @@ def reference_exit_pose(
     best_pose, best_score = None, float("inf")
     robot = np.array(strokes[-1][-1])
     region_center = np.array(
-        [allowed_region.x + allowed_region.width / 2, allowed_region.y + allowed_region.height / 2]
+        [
+            allowed_region.x + allowed_region.width / 2,
+            allowed_region.y + allowed_region.height / 2,
+        ]
     )
     for marker in markers:
         if marker.yaw is None:
             continue
         marker_pos = np.array([marker.x, marker.y])
         normal = np.array([math.cos(marker.yaw), math.sin(marker.yaw)])
-        for d in np.arange(min_marker_distance, max_marker_distance + distance_step, distance_step):
+        for d in np.arange(
+            min_marker_distance, max_marker_distance + distance_step, distance_step
+        ):
             candidate = marker_pos + d * normal
             point = ShapelyPoint(*candidate)
             if not (
-                allowed_region.x <= candidate[0] <= allowed_region.x + allowed_region.width
-                and allowed_region.y <= candidate[1] <= allowed_region.y + allowed_region.height
+                allowed_region.x
+                <= candidate[0]
+                <= allowed_region.x + allowed_region.width
+                and allowed_region.y
+                <= candidate[1]
+                <= allowed_region.y + allowed_region.height
             ):
                 continue
             distance_to_boundary = min(
@@ -112,7 +121,9 @@ def reference_exit_pose(
                 heading = math.atan2(marker.y - candidate[1], marker.x - candidate[0])
                 best_score = score
                 best_pose = Pose(
-                    x=float(candidate[0]), y=float(candidate[1]), headingDegrees=math.degrees(heading)
+                    x=float(candidate[0]),
+                    y=float(candidate[1]),
+                    headingDegrees=math.degrees(heading),
                 )
     if best_pose is not None:
         return best_pose
@@ -120,12 +131,19 @@ def reference_exit_pose(
     heading_degrees = 0.0
     if markers:
         nearest = min(
-            markers, key=lambda m: (m.x - fallback_center[0]) ** 2 + (m.y - fallback_center[1]) ** 2
+            markers,
+            key=lambda m: (
+                (m.x - fallback_center[0]) ** 2 + (m.y - fallback_center[1]) ** 2
+            ),
         )
         heading_degrees = math.degrees(
             math.atan2(nearest.y - fallback_center[1], nearest.x - fallback_center[0])
         )
-    return Pose(x=float(fallback_center[0]), y=float(fallback_center[1]), headingDegrees=heading_degrees)
+    return Pose(
+        x=float(fallback_center[0]),
+        y=float(fallback_center[1]),
+        headingDegrees=heading_degrees,
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -148,7 +166,10 @@ def _drawings() -> list[list]:
 
 
 def _markers(points) -> list[Marker]:
-    return [Marker(id=i, x=x, y=y, yaw=edge_yaw(x, y, W, H)) for i, (x, y) in enumerate(points)]
+    return [
+        Marker(id=i, x=x, y=y, yaw=edge_yaw(x, y, W, H))
+        for i, (x, y) in enumerate(points)
+    ]
 
 
 # Markers spread over the whole canvas: edges, corners and interior.
@@ -179,7 +200,10 @@ def _scenes(n: int, seed: int = 0):
         size = rng.uniform(80, 0.8 * min(region.width, region.height))
         x = rng.uniform(region.x, region.x + region.width - size)
         y = rng.uniform(region.y, region.y + region.height - size)
-        ink = [[(x + px * size, y + py * size) for px, py in s] for s in rng.choice(drawings)]
+        ink = [
+            [(x + px * size, y + py * size) for px, py in s]
+            for s in rng.choice(drawings)
+        ]
         yield ink, region
 
 
@@ -228,12 +252,18 @@ def test_matches_the_original_with_markers_everywhere():
         assert _ink_distance(ink, want) < 80, (
             f"{region.id}: got {got}, want {want} — and the original's pose was clear"
         )
-        assert 79.9 < _ink_distance(ink, want), "only the buffer's chord sliver may differ"
+        assert 79.9 < _ink_distance(ink, want), (
+            "only the buffer's chord sliver may differ"
+        )
         if not (got.x == cx and got.y == cy):
             assert _ink_distance(ink, got) >= 80
         sliver += 1
-    assert found > 100, f"only {found}/200 scenes found a pose — the comparison is too weak"
-    assert sliver <= 10, f"{sliver}/200 scenes differ — more than the buffer's sliver explains"
+    assert found > 100, (
+        f"only {found}/200 scenes found a pose — the comparison is too weak"
+    )
+    assert sliver <= 10, (
+        f"{sliver}/200 scenes differ — more than the buffer's sliver explains"
+    )
 
 
 def test_matches_the_original_fallback():
@@ -243,7 +273,10 @@ def test_matches_the_original_fallback():
         want = _quiet(reference_exit_pose, ink, CORNERS_ONLY, region)
         got = _quiet(compute_exit_pose, ink, CORNERS_ONLY, region)
         assert _same(got, want)
-        assert (got.x, got.y) == (region.x + region.width / 2, region.y + region.height / 2)
+        assert (got.x, got.y) == (
+            region.x + region.width / 2,
+            region.y + region.height / 2,
+        )
 
 
 def test_is_much_faster_than_the_original():
@@ -257,7 +290,9 @@ def test_is_much_faster_than_the_original():
 
     total(compute_exit_pose)  # warm up
     old, new = total(reference_exit_pose), total(compute_exit_pose)
-    assert new * 10 < old, f"only {old / new:.1f}x faster ({old * 50:.1f} vs {new * 50:.1f} ms/call)"
+    assert new * 10 < old, (
+        f"only {old / new:.1f}x faster ({old * 50:.1f} vs {new * 50:.1f} ms/call)"
+    )
 
 
 def test_the_bot_gets_the_pose_the_record_keeps_computed_once():
@@ -285,7 +320,9 @@ def test_the_bot_gets_the_pose_the_record_keeps_computed_once():
     try:
         coord.check_in(CheckIn.Request(name="bot", status="ready", pose=Pose(x=0, y=0)))
         coord.enqueue(DrawingJob(jobId=coord.next_job_id(), commands=commands))
-        resp = coord.check_in(CheckIn.Request(name="bot", status="ready", pose=Pose(x=0, y=0)))
+        resp = coord.check_in(
+            CheckIn.Request(name="bot", status="ready", pose=Pose(x=0, y=0))
+        )
     finally:
         coordinator.compute_exit_pose = real
 

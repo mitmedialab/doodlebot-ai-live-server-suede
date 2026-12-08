@@ -20,7 +20,13 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from release import canvas as canvas_engine  # noqa: E402
-from release.robot_models import CanvasConfig, CheckIn, DrawingJob, PlacementSettings, RegionConfig  # noqa: E402
+from release.robot_models import (
+    CanvasConfig,
+    CheckIn,
+    DrawingJob,
+    PlacementSettings,
+    RegionConfig,
+)  # noqa: E402
 from release.commands import Pose  # noqa: E402
 from release.coordinator import _Coordinator  # noqa: E402
 
@@ -48,7 +54,9 @@ def _canvas(target_mm: float, w: float = 2000.0, h: float = 2000.0) -> CanvasCon
 
 def _place_one(coord: _Coordinator, commands: list[dict]) -> "object":
     coord.enqueue(DrawingJob(jobId=coord.next_job_id(), commands=commands))
-    resp = coord.check_in(CheckIn.Request(name="bot", status="ready", pose=Pose(x=0, y=0)))
+    resp = coord.check_in(
+        CheckIn.Request(name="bot", status="ready", pose=Pose(x=0, y=0))
+    )
     assert resp.action == "draw", "expected the drawing to place on an empty canvas"
     return coord._drawings["c"][-1]
 

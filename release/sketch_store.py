@@ -49,7 +49,9 @@ class SketchStore:
         try:
             return set(json.loads(SESSIONS_FILE.read_text()).get("sessions", []))
         except Exception as exc:  # noqa: BLE001
-            print(f"[sketches] could not load sessions from {SESSIONS_FILE.name}: {exc}")
+            print(
+                f"[sketches] could not load sessions from {SESSIONS_FILE.name}: {exc}"
+            )
             return set()
 
     def save_sessions(self, sessions: set[str]) -> None:
@@ -64,7 +66,9 @@ class SketchStore:
         try:
             return json.loads(HISTORY_CLEARED_FILE.read_text()).get("cleared_at", "")
         except Exception as exc:  # noqa: BLE001
-            print(f"[sketches] could not load history cutoff from {HISTORY_CLEARED_FILE.name}: {exc}")
+            print(
+                f"[sketches] could not load history cutoff from {HISTORY_CLEARED_FILE.name}: {exc}"
+            )
             return ""
 
     def save_history_cutoff(self, cleared_at: str) -> None:

@@ -167,7 +167,9 @@ def _cv2_buffer(ink: np.ndarray, buffer_mm: float) -> np.ndarray:
     radius = math.ceil(buffer_mm / CELL_MM)
     if radius == 0:
         return ink.copy()
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
+    kernel = cv2.getStructuringElement(
+        cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1)
+    )
     padded = np.pad(ink.astype(np.uint8), radius)
     grown = cv2.dilate(padded, kernel).astype(bool)
     return grown[radius:-radius, radius:-radius]
@@ -241,9 +243,9 @@ def test_renders_occupancy_for_source_drawings():
     assert result["ink_cells"] > 0, "no ink was reserved — nothing to buffer"
 
     by_buffer = {f["buffer"]: f for f in result["frames"]}
-    assert (
-        by_buffer[0]["occupied_cells"] == result["ink_cells"]
-    ), "a zero buffer must leave the ink alone"
+    assert by_buffer[0]["occupied_cells"] == result["ink_cells"], (
+        "a zero buffer must leave the ink alone"
+    )
 
     # Every frame exists, and each larger buffer keeps out strictly more space.
     counts = [by_buffer[b]["occupied_cells"] for b in BUFFERS]
@@ -288,9 +290,9 @@ def test_buffer_only_ever_grows_the_ink():
     for buffer in BUFFERS:
         keepout = _occupancy(POPULATED, buffer).keepout
         assert np.all(keepout[ink]), f"buffer {buffer} un-occupied committed ink"
-        assert np.all(
-            keepout[previous]
-        ), f"buffer {buffer} freed space a smaller buffer kept out"
+        assert np.all(keepout[previous]), (
+            f"buffer {buffer} freed space a smaller buffer kept out"
+        )
         previous = keepout
 
 
@@ -316,7 +318,9 @@ def test_halo_is_cropped_at_the_region_bounds():
     # A corner keeps out only the quarter of its halo that lands inside.
     ink_rows = np.where(occ.ink.any(axis=1))[0]
     radius = math.ceil(40 / CELL_MM)
-    assert not occ.buffered[: ink_rows[0] - radius, :].any(), "halo reached past its radius"
+    assert not occ.buffered[: ink_rows[0] - radius, :].any(), (
+        "halo reached past its radius"
+    )
 
 
 if __name__ == "__main__":

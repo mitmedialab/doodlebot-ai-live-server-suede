@@ -49,7 +49,9 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-_SCRATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "sketch_flow")
+_SCRATCH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "output", "sketch_flow"
+)
 os.environ.setdefault("S3_BUCKET", "test-bucket")
 os.environ.setdefault("AWS_REGION", "us-east-1")
 os.environ["ADMIN_TOKEN"] = "test-admin-token"
@@ -221,7 +223,10 @@ def _wait_until(predicate, timeout: float = 20.0, interval: float = 0.05):
 
 
 def _events(sketch_id: str) -> list[dict]:
-    return [e.model_dump(exclude_none=True) for e in sketches.manager.sketches[sketch_id].events]
+    return [
+        e.model_dump(exclude_none=True)
+        for e in sketches.manager.sketches[sketch_id].events
+    ]
 
 
 def _has_field(sketch_id: str, field: str) -> bool:
@@ -298,14 +303,22 @@ def _arm_robot(name: str, color: str) -> None:
             height=2000.0,
             regions=[
                 RegionConfig(
-                    id="r", x=0.0, y=0.0, width=2000.0, height=2000.0, robot=name, color=color
+                    id="r",
+                    x=0.0,
+                    y=0.0,
+                    width=2000.0,
+                    height=2000.0,
+                    robot=name,
+                    color=color,
                 )
             ],
             placement=PlacementSettings(strategy="origin", targetFootprintMm=200.0),
             drawings=[],
         )
     )
-    coordinator.check_in(CheckIn.Request(name=name, status="ready", pose=Pose(x=0.0, y=0.0)))
+    coordinator.check_in(
+        CheckIn.Request(name=name, status="ready", pose=Pose(x=0.0, y=0.0))
+    )
 
 
 def _new_client(client: TestClient) -> str:
@@ -319,7 +332,11 @@ def _submit(
 ) -> str:
     resp = client.post(
         "/sketch",
-        json={"client": client_id, "session": session, "sketch": _sketch_data_url(seed)},
+        json={
+            "client": client_id,
+            "session": session,
+            "sketch": _sketch_data_url(seed),
+        },
     )
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -406,7 +423,9 @@ def test_sketch_gated_until_admin_and_rejection(client: TestClient) -> None:
         "session": SESSION,
         "status": "innapropriate",
     }
-    assert sketches.manager.sketches[sketch_id].state == "approval-pending"  # never grouped
+    assert (
+        sketches.manager.sketches[sketch_id].state == "approval-pending"
+    )  # never grouped
 
     # A second admin resolving the already-resolved sketch (even with a different
     # verdict) is an idempotent no-op: 200, and the first verdict/state stands.
@@ -417,7 +436,9 @@ def test_sketch_gated_until_admin_and_rejection(client: TestClient) -> None:
         json={"sketch_id": sketch_id, "status": "approved"},
     )
     assert again.status_code == 200, again.text
-    assert sketches.manager.sketches[sketch_id].verdict == "innapropriate"  # first write wins
+    assert (
+        sketches.manager.sketches[sketch_id].verdict == "innapropriate"
+    )  # first write wins
     assert sketches.manager.sketches[sketch_id].state == "approval-pending"
     assert _events(sketch_id) == events_before  # no new status emitted
 
@@ -438,7 +459,9 @@ def test_two_options_offered_then_chosen_to_robot(client: TestClient) -> None:
     # vectorization has reached any client yet (it's gated on the admin's choice).
     for sid in trio:
         assert any(e.get("status") == "approved" for e in _events(sid))
-    assert _wait_until(lambda: all(sketches.manager.sketches[s].state == "combining" for s in trio))
+    assert _wait_until(
+        lambda: all(sketches.manager.sketches[s].state == "combining" for s in trio)
+    )
 
     pending = _wait_until(lambda: _pending_vec_for(trio))
     assert pending is not None, "combine never produced vectorization options"
@@ -455,7 +478,8 @@ def test_two_options_offered_then_chosen_to_robot(client: TestClient) -> None:
     # trio and both command options.
     backlog = _drain_admin_backlog()
     vec = next(
-        e for e in backlog
+        e
+        for e in backlog
         if e.get("type") == "vectorization" and e["vectorization_id"] == pending.id
     )
     assert list(vec["source_trio"]) == trio, "admin must see the source sketch ids"
@@ -473,7 +497,9 @@ def test_two_options_offered_then_chosen_to_robot(client: TestClient) -> None:
     assert resp.status_code == 200, resp.text
 
     # Every member reveals the vectorization, then completes on the real bot.
-    assert _wait_until(lambda: all(sketches.manager.sketches[s].state == "complete" for s in trio))
+    assert _wait_until(
+        lambda: all(sketches.manager.sketches[s].state == "complete" for s in trio)
+    )
     for sid in trio:
         events = _events(sid)
         assert any(e.get("vectorization") == pending.id for e in events)
@@ -491,7 +517,9 @@ def test_two_options_offered_then_chosen_to_robot(client: TestClient) -> None:
     stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(pending.id, "image/svg+xml")]
     from release.commands import parse_commands  # local import: typed models
 
-    assert stored.decode("utf-8") == drawing._render_commands_svg(parse_commands(chosen))
+    assert stored.decode("utf-8") == drawing._render_commands_svg(
+        parse_commands(chosen)
+    )
 
 
 def test_admin_trims_chosen_option(client: TestClient) -> None:
@@ -519,13 +547,17 @@ def test_admin_trims_chosen_option(client: TestClient) -> None:
     )
     assert resp.status_code == 200, resp.text
 
-    assert _wait_until(lambda: all(sketches.manager.sketches[s].state == "complete" for s in trio))
+    assert _wait_until(
+        lambda: all(sketches.manager.sketches[s].state == "complete" for s in trio)
+    )
 
     # The stored SVG matches the admin's trimmed list, not either offered option.
     stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(pending.id, "image/svg+xml")]
     from release.commands import parse_commands  # local import: typed models
 
-    assert stored.decode("utf-8") == drawing._render_commands_svg(parse_commands(trimmed))
+    assert stored.decode("utf-8") == drawing._render_commands_svg(
+        parse_commands(trimmed)
+    )
     for option in pending.command_options:
         assert stored.decode("utf-8") != drawing._render_commands_svg(option)
 
@@ -595,7 +627,10 @@ def test_combine_retries_on_rate_limit(client: TestClient) -> None:
         return base_stub(model_id, images, prompt)
 
     pipeline.Combine.openai_s3 = staticmethod(flaky)
-    retry.COMBINE_BACKOFF_BASE, retry.COMBINE_BACKOFF_MAX = 0.01, 0.02  # keep the test fast
+    retry.COMBINE_BACKOFF_BASE, retry.COMBINE_BACKOFF_MAX = (
+        0.01,
+        0.02,
+    )  # keep the test fast
     try:
         trio = _make_trio(client, seeds=[61, 62, 63])
         pending = _wait_until(lambda: _pending_vec_for(trio), timeout=10.0)
@@ -627,9 +662,7 @@ def test_sketch_payload_carries_submitter_stats(client: TestClient) -> None:
     first = _submit(client, newcomer, seed=76)
 
     events = {
-        e["sketch_id"]: e
-        for e in _drain_admin_backlog()
-        if e.get("type") == "sketch"
+        e["sketch_id"]: e for e in _drain_admin_backlog() if e.get("type") == "sketch"
     }
 
     # Both of the heavy client's pending sketches carry the same full snapshot,
@@ -671,7 +704,10 @@ def test_inactive_session_rejected(client: TestClient) -> None:
         assert client_id not in sketches.manager.clients  # no client record either
         assert rejected_id not in sketches.manager.pending_sketches
         # ...and no blob was uploaded for it.
-        assert FakeStorage.resource_key(rejected_id, "image/png") not in _FAKE_STORAGE.blobs
+        assert (
+            FakeStorage.resource_key(rejected_id, "image/png")
+            not in _FAKE_STORAGE.blobs
+        )
 
     # The admin queue never heard about the rejected submissions.
     assert not [e for e in _drain_admin_backlog() if e.get("sketch_id") == rejected_id]
@@ -700,8 +736,13 @@ def test_admin_configures_sessions(client: TestClient) -> None:
             json={"sessions": ["room-1", "room-2", ""]},
         )
         assert replace.status_code == 200, replace.text
-        assert replace.json()["sessions"] == ["room-1", "room-2"]  # sorted, blank dropped
-        assert client.get("/admin/sessions", params={"token": TOKEN}).json()["sessions"] == [
+        assert replace.json()["sessions"] == [
+            "room-1",
+            "room-2",
+        ]  # sorted, blank dropped
+        assert client.get("/admin/sessions", params={"token": TOKEN}).json()[
+            "sessions"
+        ] == [
             "room-1",
             "room-2",
         ]
@@ -709,13 +750,15 @@ def test_admin_configures_sessions(client: TestClient) -> None:
         # A newly-active session is accepted; the old bootstrap one now rejects.
         who = _new_client(client)
         good = client.post(
-            "/sketch", json={"client": who, "session": "room-1", "sketch": _sketch_data_url(92)}
+            "/sketch",
+            json={"client": who, "session": "room-1", "sketch": _sketch_data_url(92)},
         )
         assert good.json().get("status") is None
         assert good.json()["sketch"] in sketches.manager.sketches
 
         stale = client.post(
-            "/sketch", json={"client": who, "session": SESSION, "sketch": _sketch_data_url(93)}
+            "/sketch",
+            json={"client": who, "session": SESSION, "sketch": _sketch_data_url(93)},
         )
         assert stale.json()["status"] == "inactive session"
 
@@ -843,7 +886,9 @@ def test_admin_test_draw_pins_shape_to_named_robot(client: TestClient) -> None:
     )
 
 
-def test_admin_test_draw_without_robot_uses_normal_selection(client: TestClient) -> None:
+def test_admin_test_draw_without_robot_uses_normal_selection(
+    client: TestClient,
+) -> None:
     coordinator.clear_queue()
     # Only one bot has a region on the (re-owned) canvas, so normal selection must
     # land the shape on it — no robot pinned in the request.
@@ -869,7 +914,9 @@ def test_stale_pair_topped_up_from_same_session(client: TestClient) -> None:
     manager_mod.TRIO_FILL_AFTER = 0.5
     try:
         # An earlier trio in this session supplies the sketches that may be borrowed.
-        earlier = [_submit(client, _new_client(client), s, session=room) for s in (31, 32, 33)]
+        earlier = [
+            _submit(client, _new_client(client), s, session=room) for s in (31, 32, 33)
+        ]
         for sid in earlier:
             _approve_sketch(client, sid)
         assert _wait_until(lambda: _pending_vec_for(earlier))
@@ -885,9 +932,12 @@ def test_stale_pair_topped_up_from_same_session(client: TestClient) -> None:
         # After TRIO_FILL_AFTER the pair is topped up with one earlier sketch from
         # *this* session (the bootstrap session has approved sketches too — none
         # may be borrowed) and starts combining.
-        assert _wait_until(lambda: all(sketches.manager.sketches[s].state == "combining" for s in pair))
+        assert _wait_until(
+            lambda: all(sketches.manager.sketches[s].state == "combining" for s in pair)
+        )
         companions = [
-            next(e["companions"] for e in reversed(_events(s)) if "companions" in e) for s in pair
+            next(e["companions"] for e in reversed(_events(s)) if "companions" in e)
+            for s in pair
         ]
         filler = (set(companions[0]) - set(pair)).pop()
         assert filler in earlier, "filler must come from the same session"
@@ -900,7 +950,8 @@ def test_stale_pair_topped_up_from_same_session(client: TestClient) -> None:
 
         # The admin sees all three source sketches; only the pair is advanced.
         vec = next(
-            e for e in _drain_admin_backlog()
+            e
+            for e in _drain_admin_backlog()
             if e.get("type") == "vectorization" and e["vectorization_id"] == pending.id
         )
         assert set(vec["source_trio"]) == set(pair) | {filler}
@@ -908,20 +959,29 @@ def test_stale_pair_topped_up_from_same_session(client: TestClient) -> None:
         resp = client.post(
             "/admin/vectorization",
             params={"token": TOKEN},
-            json={"vectorization_id": pending.id, "commands": vec["command_options"][0]},
+            json={
+                "vectorization_id": pending.id,
+                "commands": vec["command_options"][0],
+            },
         )
         assert resp.status_code == 200, resp.text
-        assert _wait_until(lambda: all(sketches.manager.sketches[s].state == "complete" for s in pair))
+        assert _wait_until(
+            lambda: all(sketches.manager.sketches[s].state == "complete" for s in pair)
+        )
 
         # The borrowed sketch's owner never heard a thing.
         assert {sid: len(_events(sid)) for sid in earlier} == earlier_events
-        assert {sid: sketches.manager.sketches[sid].state for sid in earlier} == earlier_states
+        assert {
+            sid: sketches.manager.sketches[sid].state for sid in earlier
+        } == earlier_states
     finally:
         manager_mod.TRIO_FILL_AFTER = saved
         sketches.manager.set_active_sessions([SESSION])
 
 
-def test_stale_pair_waits_when_session_has_nothing_to_borrow(client: TestClient) -> None:
+def test_stale_pair_waits_when_session_has_nothing_to_borrow(
+    client: TestClient,
+) -> None:
     room = "empty-room"
     _with_sessions(room)
     saved = manager_mod.TRIO_FILL_AFTER
@@ -948,7 +1008,9 @@ def test_auto_session_runs_without_curator(client: TestClient) -> None:
     _with_sessions(room)
     try:
         _arm_robot("bot-auto", "#778899")
-        trio = [_submit(client, _new_client(client), s, session=room) for s in (81, 82, 83)]
+        trio = [
+            _submit(client, _new_client(client), s, session=room) for s in (81, 82, 83)
+        ]
 
         # Approved on submission: no admin verdict needed, nothing on the admin feed.
         for sid in trio:
@@ -957,18 +1019,26 @@ def test_auto_session_runs_without_curator(client: TestClient) -> None:
         assert not [e for e in _drain_admin_backlog() if e.get("sketch_id") in trio]
 
         # The vectorization is chosen automatically and the drawing dispatched.
-        assert _wait_until(lambda: all(sketches.manager.sketches[s].state == "complete" for s in trio))
+        assert _wait_until(
+            lambda: all(sketches.manager.sketches[s].state == "complete" for s in trio)
+        )
         assert _pending_vec_for(trio) is None
-        vec_id = next(e["vectorization"] for e in _events(trio[0]) if "vectorization" in e)
+        vec_id = next(
+            e["vectorization"] for e in _events(trio[0]) if "vectorization" in e
+        )
         for sid in trio:
             assert _events(sid)[-1].get("robot") == "bot-auto"
 
         # It's the option with the fewest commands (the stub alternates between two
         # drawings, so the two options are the vectorizations of those).
-        options = [drawing._vectorize_for_robot(base64.b64decode(v)) for v in _STUB_VARIANTS]
+        options = [
+            drawing._vectorize_for_robot(base64.b64decode(v)) for v in _STUB_VARIANTS
+        ]
         assert len(options[0]) != len(options[1]), "stub variants should differ in size"
         stored = _FAKE_STORAGE.blobs[FakeStorage.resource_key(vec_id, "image/svg+xml")]
-        assert stored.decode("utf-8") == drawing._render_commands_svg(min(options, key=len))
+        assert stored.decode("utf-8") == drawing._render_commands_svg(
+            min(options, key=len)
+        )
     finally:
         sketches.manager.set_active_sessions([SESSION])
 

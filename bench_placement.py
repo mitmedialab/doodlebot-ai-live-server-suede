@@ -53,8 +53,12 @@ def measure(root: str) -> dict:
 
         return wrapper
 
-    coordinator_mod._Coordinator._place_scaled = timed("place", coordinator_mod._Coordinator._place_scaled)
-    coordinator_mod._Coordinator.check_in = timed("checkin", coordinator_mod._Coordinator.check_in)
+    coordinator_mod._Coordinator._place_scaled = timed(
+        "place", coordinator_mod._Coordinator._place_scaled
+    )
+    coordinator_mod._Coordinator.check_in = timed(
+        "checkin", coordinator_mod._Coordinator.check_in
+    )
 
     start = time.perf_counter()
     for test in TESTS:
@@ -62,21 +66,29 @@ def measure(root: str) -> dict:
             runpy.run_path(os.path.join(root, "tests", test), run_name="__main__")
     result = {"wall_s": time.perf_counter() - start}
     for name, xs in times.items():
-        result[name] = {"n": len(xs), "mean": statistics.mean(xs), "median": statistics.median(xs)}
+        result[name] = {
+            "n": len(xs),
+            "mean": statistics.mean(xs),
+            "median": statistics.median(xs),
+        }
     return result
 
 
 def measure_in_subprocess(root: str) -> dict:
     out = subprocess.run(
         [sys.executable, os.path.abspath(__file__), "--measure", root],
-        check=True, capture_output=True, text=True,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     return json.loads(out.strip().splitlines()[-1])
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--against", metavar="REF", help="git ref to compare with, e.g. main")
+    ap.add_argument(
+        "--against", metavar="REF", help="git ref to compare with, e.g. main"
+    )
     ap.add_argument("--measure", metavar="DIR", help=argparse.SUPPRESS)  # internal
     args = ap.parse_args()
 
@@ -89,7 +101,8 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             archive = subprocess.run(
                 ["git", "-C", HERE, "archive", args.against, "release", "tests"],
-                check=True, capture_output=True,
+                check=True,
+                capture_output=True,
             ).stdout
             subprocess.run(["tar", "-x", "-C", tmp], input=archive, check=True)
             runs[args.against] = measure_in_subprocess(tmp)
@@ -103,7 +116,9 @@ def main() -> None:
         ("whole run", lambda r: r["wall_s"], "s"),
     ]
     for label, get, unit in rows:
-        line = f"{label:24s}" + "".join(f"{get(runs[n]):13.1f} {unit:2s}" for n in names)
+        line = f"{label:24s}" + "".join(
+            f"{get(runs[n]):13.1f} {unit:2s}" for n in names
+        )
         if len(names) == 2:
             line += f"   {get(runs[names[1]]) / get(runs[names[0]]):5.1f}x faster"
         print(line)
