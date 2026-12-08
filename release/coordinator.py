@@ -56,6 +56,8 @@ class _StagedJob:
     navigate_to: Pose  # resolved start pose (first ink point + approach heading)
     navigate_from: Pose
     commands: list[DrawingCommand]  # the drawing with its lead-in stripped off
+    strokes: list  # the ink in world mm, exactly as the bot will draw it
+    exit_pose: Pose  # where the bot goes afterwards; the same pose the record keeps
 
 
 class _FreeFractions:
@@ -280,20 +282,14 @@ class _Coordinator:
                 record.staged = None
                 record.status = "drawing"
                 record.ready_since = None
-                strokes = self.replay_to_world(
-                    staged.commands,
-                    staged.navigate_to.x,
-                    staged.navigate_to.y,
-                    staged.navigate_to.headingDegrees,
-                )
-                exit_pose = compute_exit_pose(strokes, canvas.markers, region)
-                self.drawingDictionary[req.name] = strokes
+                # Both were worked out when the job was staged (``_assign_locked``).
+                self.drawingDictionary[req.name] = staged.strokes
                 return CheckIn.Draw(
                     jobId=staged.job.jobId,
                     navigateTo=staged.navigate_to,
                     navigateFrom=staged.navigate_from,
                     commands=staged.commands,
-                    exitPose=exit_pose,
+                    exitPose=staged.exit_pose,
                 )
 
             return CheckIn.Wait()
@@ -504,6 +500,16 @@ class _Coordinator:
                     ),
                 )
 
+                drawing_strokes = self.replay_to_world(
+                    commands=scaled_commands,
+                    start_x=placement.anchor_x,
+                    start_y=placement.anchor_y,
+                    heading_deg=staged_angle,
+                )
+                # Computed once, here: the record below and the bot (on its next
+                # check-in) get this same pose.
+                exit_pose = compute_exit_pose(drawing_strokes, canvas.markers, region)
+
                 bot.staged = _StagedJob(
                     job=qj.job,
                     navigate_to=Pose(
@@ -517,14 +523,9 @@ class _Coordinator:
                         headingDegrees=navigateFrom.headingDegrees,
                     ),
                     commands=scaled_commands,
+                    strokes=drawing_strokes,
+                    exit_pose=exit_pose,
                 )
-                drawing_strokes = self.replay_to_world(
-                    commands=scaled_commands,
-                    start_x=placement.anchor_x,
-                    start_y=placement.anchor_y,
-                    heading_deg=staged_angle,
-                )
-                exit_pose = compute_exit_pose(drawing_strokes, canvas.markers, region)
 
                 # Recording the drawing is what reserves its space, and marking the
                 # bot as drawing it makes it an obstacle to its neighbours — both
