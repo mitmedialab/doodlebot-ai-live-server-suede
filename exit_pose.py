@@ -81,7 +81,13 @@ def compute_exit_pose(
             x1, y1 = x0 + allowed_region.width, y0 + allowed_region.height
             cx, cy = candidates[:, 0], candidates[:, 1]
             to_edge = np.minimum.reduce([cx - x0, x1 - cx, cy - y0, y1 - cy])
-            keep = (cx >= x0) & (cx <= x1) & (cy >= y0) & (cy <= y1) & (to_edge >= boundary)
+            keep = (
+                (cx >= x0)
+                & (cx <= x1)
+                & (cy >= y0)
+                & (cy <= y1)
+                & (to_edge >= boundary)
+            )
 
         candidates, owner = candidates[keep], owner[keep]
         ink_distance = shapely.distance(ink, shapely.points(candidates))
@@ -136,8 +142,9 @@ def compute_exit_pose(
     if markers:
         nearest = min(
             markers,
-            key=lambda m: (m.x - fallback_center[0]) ** 2
-            + (m.y - fallback_center[1]) ** 2,
+            key=lambda m: (
+                (m.x - fallback_center[0]) ** 2 + (m.y - fallback_center[1]) ** 2
+            ),
         )
         heading_degrees = math.degrees(
             math.atan2(

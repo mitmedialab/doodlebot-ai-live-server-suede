@@ -92,7 +92,9 @@ def parse_commands(raw: Iterable[Mapping[str, Any]]) -> list[DrawingCommand]:
 TestShape: TypeAlias = Literal["line", "square", "triangle", "sine_wave"]
 
 
-def _polyline_to_commands(points: Sequence[tuple[float, float]]) -> list[DrawingCommand]:
+def _polyline_to_commands(
+    points: Sequence[tuple[float, float]],
+) -> list[DrawingCommand]:
     """Turn a pen-down polyline (local mm, starting at the pen origin facing +x)
     into spin+line drawing commands.
 

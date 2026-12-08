@@ -139,7 +139,10 @@ class Manager:
             # the per-client replay uses, so a gallery is backfilled after a
             # restart just as a reconnecting client is. Sketches from before the
             # last admin "clear" are skipped so a clear survives a restart.
-            if not self._history_cleared_at or sketch.created > self._history_cleared_at:
+            if (
+                not self._history_cleared_at
+                or sketch.created > self._history_cleared_at
+            ):
                 for payload in sketch.events:
                     self.all_feed.publish(payload.encode())  # no subscribers yet
 
@@ -533,9 +536,7 @@ class Manager:
             if req.vectorization_id in self.resolved_vectorizations:
                 # Already resolved — first write wins, this is a no-op.
                 return
-            raise HTTPException(
-                status_code=404, detail="unknown vectorization"
-            )
+            raise HTTPException(status_code=404, detail="unknown vectorization")
         self.resolved_vectorizations.add(req.vectorization_id)
         self._spawn(self._finalize_vectorization(pending, req.commands))
 
