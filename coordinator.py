@@ -4,7 +4,6 @@ through which other modules (e.g. the sketch flow) queue work."""
 
 from __future__ import annotations
 
-import math
 import random
 import threading
 import time
@@ -14,11 +13,6 @@ from typing import (
     Optional,
 )
 
-import numpy as np
-from shapely.geometry import LineString
-from shapely.geometry import Point as ShapelyPoint
-from shapely.ops import unary_union
-
 from . import canvas as canvas_engine
 from .canvas import (
     Canvas,
@@ -26,118 +20,20 @@ from .canvas import (
     Marker,
     PlacedDrawing,
     Placement,
-    PlacementConfig,
     Region,
     Stroke,
 )
-from .commands import ArcCommand, DrawingCommand, LineCommand, Point, Pose
+from .canvas_config import DEFAULT_CANVASES, build_canvas
+from .commands import ArcCommand, DrawingCommand, LineCommand, Pose
+from .exit_pose import compute_exit_pose
 from .robot_models import (
-    ArucoMarker,
     CanvasConfig,
     CheckIn,
     CheckInResponse,
     DrawingJob,
-    PlacementSettings,
-    RegionConfig,
     RobotPool,
     RobotStatus,
 )
-
-# Default canvas layout. In a real deployment this is measured per-venue; defined
-# here (and overridable via `POST /api/robots/canvases`) so the system boots with
-# something. One 1m × 1m canvas, four corner markers, split into two regions.
-DEFAULT_CANVASES: list[CanvasConfig] = [
-    CanvasConfig(
-        id="main",
-        width=1000.0,
-        height=1000.0,
-        markers=[
-            ArucoMarker(id=0, position=Point(x=0.0, y=0.0), sizeMm=100.0),
-            ArucoMarker(id=1, position=Point(x=1000.0, y=0.0), sizeMm=100.0),
-            ArucoMarker(id=2, position=Point(x=1000.0, y=1000.0), sizeMm=100.0),
-            ArucoMarker(id=3, position=Point(x=0.0, y=1000.0), sizeMm=100.0),
-        ],
-        regions=[
-            RegionConfig(id="left", x=0.0, y=0.0, width=500.0, height=1000.0),
-            RegionConfig(id="right", x=500.0, y=0.0, width=500.0, height=1000.0),
-        ],
-        drawings=[],
-        general_buffer=30,
-    )
-]
-
-
-def _build_canvas(cfg: CanvasConfig) -> Canvas:
-    step = max(1.0, cfg.placement.angleStepDeg)
-    angles = tuple(i * step for i in range(int(360.0 / step)))
-    placement = PlacementConfig(
-        cell_mm=cfg.placement.cellMm,
-        pen_mm=cfg.placement.penMm,
-        clearance_mm=cfg.placement.clearanceMm,
-        search_step_cells=cfg.placement.searchStepCells,
-        angles_deg=angles,
-        strategy=cfg.placement.strategy,
-        target_footprint_mm=cfg.placement.targetFootprintMm,
-        min_footprint_scale=cfg.placement.minFootprintScale,
-    )
-    return Canvas(
-        id=cfg.id,
-        width=cfg.width,
-        height=cfg.height,
-        markers=[
-            Marker(
-                id=m.id,
-                x=m.position.x,
-                y=m.position.y,
-                size_mm=m.sizeMm,
-                yaw=canvas_engine.edge_yaw(
-                    m.position.x, m.position.y, cfg.width, cfg.height
-                ),
-            )
-            for m in cfg.markers
-        ],
-        regions=[
-            Region(
-                id=r.id,
-                x=r.x,
-                y=r.y,
-                width=r.width,
-                height=r.height,
-                robot=r.robot,
-                color=r.color,
-                config=placement,
-            )
-            for r in cfg.regions
-        ],
-        general_buffer=cfg.general_buffer,
-    )
-
-
-def placement_settings(pc: PlacementConfig) -> PlacementSettings:
-    """Recover the wire ``PlacementSettings`` from a region's engine ``PlacementConfig``.
-
-    The inverse of the transform in ``_build_canvas``: that expands ``angleStepDeg``
-    into the explicit ``angles_deg`` tuple (0, step, 2·step, …), so the step is just
-    the spacing between its first two entries; every other field maps one-to-one.
-    """
-    angles = pc.angles_deg
-    if len(angles) >= 2:
-        angle_step = angles[1] - angles[0]
-    elif angles:
-        angle_step = 360.0
-    else:
-        angle_step = PlacementSettings().angleStepDeg
-    return PlacementSettings(
-        cellMm=pc.cell_mm,
-        penMm=pc.pen_mm,
-        clearanceMm=pc.clearance_mm,
-        searchStepCells=pc.search_step_cells,
-        angleStepDeg=angle_step,
-        strategy=pc.strategy,
-        targetFootprintMm=pc.target_footprint_mm,
-        minFootprintScale=pc.min_footprint_scale,
-    )
-
 
 # --------------------------------------------------------------------------- #
 # Coordinator — ready pool, job queue, and placement against canvas occupancy
@@ -219,171 +115,6 @@ class _RobotRecord:
     staged: Optional[_StagedJob] = None
 
 
-def compute_exit_pose(
-    strokes,
-    markers: list[Marker],
-    allowed_region: Region,
-    robot_radius: float = 80,
-    min_marker_distance: float = 300,
-    max_marker_distance: float = 700,
-    distance_step: float = 5,
-    boundary: float = 80,
-    marker_weight: float = 1.0,
-    center_weight: float = 1.0,
-    drawing_weight: float = 2.0,
-    debug_plot: bool = False,
-) -> Pose:
-
-    # Original drawing (used for distance scoring)
-    drawing_lines = unary_union(
-        [LineString(stroke) for stroke in strokes if len(stroke) >= 2]
-    )
-
-    # Buffered drawing (used for collision checking)
-    drawing = drawing_lines.buffer(robot_radius)
-
-    best_pose = None
-    best_score = float("inf")
-
-    robot = np.array(strokes[-1][-1])
-
-    if allowed_region is not None:
-        region_center = np.array(
-            [
-                allowed_region.x + allowed_region.width / 2,
-                allowed_region.y + allowed_region.height / 2,
-            ]
-        )
-    else:
-        region_center = None
-
-    for marker in markers:
-
-        if marker.yaw is None:
-            continue
-
-        marker_pos = np.array([marker.x, marker.y])
-
-        normal = np.array(
-            [
-                math.cos(marker.yaw),
-                math.sin(marker.yaw),
-            ]
-        )
-
-        for d in np.arange(
-            min_marker_distance,
-            max_marker_distance + distance_step,
-            distance_step,
-        ):
-
-            candidate = marker_pos + d * normal
-            point = ShapelyPoint(*candidate)
-
-            # ----------------------------------------------------------
-            # Must be inside region
-            # ----------------------------------------------------------
-
-            if allowed_region is not None:
-
-                if not (
-                    allowed_region.x
-                    <= candidate[0]
-                    <= allowed_region.x + allowed_region.width
-                    and allowed_region.y
-                    <= candidate[1]
-                    <= allowed_region.y + allowed_region.height
-                ):
-                    continue
-
-                distance_to_boundary = min(
-                    candidate[0] - allowed_region.x,
-                    allowed_region.x + allowed_region.width - candidate[0],
-                    candidate[1] - allowed_region.y,
-                    allowed_region.y + allowed_region.height - candidate[1],
-                )
-
-                if distance_to_boundary < boundary:
-                    continue
-
-            # ----------------------------------------------------------
-            # Collision with buffered drawing
-            # ----------------------------------------------------------
-
-            if drawing.contains(point):
-                continue
-
-            # ----------------------------------------------------------
-            # Distances for scoring
-            # ----------------------------------------------------------
-
-            marker_distance = np.linalg.norm(candidate - marker_pos)
-
-            if region_center is not None:
-                center_distance = np.linalg.norm(candidate - region_center)
-            else:
-                center_distance = 0
-
-            # Distance to the actual drawing (not the buffered version)
-            drawing_distance = drawing_lines.distance(point)
-
-            score = (
-                marker_weight * marker_distance
-                + center_weight * center_distance
-                + drawing_weight * drawing_distance
-            )
-
-            if score < best_score:
-
-                heading = math.atan2(
-                    marker.y - candidate[1],
-                    marker.x - candidate[0],
-                )
-
-                best_score = score
-
-                best_pose = Pose(
-                    x=float(candidate[0]),
-                    y=float(candidate[1]),
-                    headingDegrees=math.degrees(heading),
-                )
-    if best_pose is not None:
-        return best_pose
-
-    print(
-        f"Unable to compute best pose for region: {allowed_region.id}, robot: {allowed_region.robot}. Computing default."
-    )
-
-    # ------------------------------------------------------------------
-    # Fallback: no candidate survived the region / collision / scoring
-    # filters (e.g. the drawing fills the region, or no marker had a
-    # usable yaw). Default to the center of the allowed region, facing
-    # the nearest marker — mirroring the primary loop's heading, which
-    # always points from the pose back toward a marker.
-    # ------------------------------------------------------------------
-    fallback_center = region_center if region_center is not None else robot
-
-    heading_degrees = 0.0
-    if markers:
-        nearest = min(
-            markers,
-            key=lambda m: (m.x - fallback_center[0]) ** 2
-            + (m.y - fallback_center[1]) ** 2,
-        )
-        heading_degrees = math.degrees(
-            math.atan2(
-                nearest.y - fallback_center[1],
-                nearest.x - fallback_center[0],
-            )
-        )
-
-    return Pose(
-        x=float(fallback_center[0]),
-        y=float(fallback_center[1]),
-        headingDegrees=heading_degrees,
-    )
-
-
 class _Coordinator:
     """Thread-safe matchmaker between approved drawings and the ready bot pool."""
 
@@ -411,7 +142,7 @@ class _Coordinator:
         self._lock = threading.Lock()
         self._robots: dict[str, _RobotRecord] = {}
         self._queue: deque[_QueuedJob] = deque()
-        self._store = CanvasStore(_build_canvas(c) for c in canvases)
+        self._store = CanvasStore(build_canvas(c) for c in canvases)
         self._job_counter = 0
         self._drawings: dict[str, list[PlacedDrawing]] = {}
         self._rng = random.Random(
@@ -442,7 +173,7 @@ class _Coordinator:
 
     def set_canvas(self, cfg: CanvasConfig) -> None:
         with self._lock:
-            self._store.upsert(_build_canvas(cfg))
+            self._store.upsert(build_canvas(cfg))
             self.insert_drawings(cfg.id, cfg.drawings)
 
     def insert_drawings(self, canvas_id: str, drawings: list[PlacedDrawing]) -> None:
