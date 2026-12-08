@@ -32,9 +32,10 @@ from typing import (
 
 from fastapi import APIRouter, HTTPException, Request
 
+from .canvas_config import placement_settings
 from .commands import Point
 from .common import require_admin
-from .coordinator import coordinator, enqueue_drawing, placement_settings
+from .coordinator import coordinator, enqueue_drawing
 from .robot_models import (
     ArucoMarker,
     CanvasConfig,

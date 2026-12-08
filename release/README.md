@@ -75,6 +75,8 @@ Shared code (no routes):
 - **`commands.py`** — drawing-command wire types (`line`/`spin`/`arc`), `parse_commands`, canned test shapes.
 - **`robot_models.py`** — robot protocol wire types: canvas config, check-in request/response, jobs.
 - **`coordinator.py`** — `_Coordinator` (ready pool, job queue, placement) and the process-wide `coordinator`.
+- **`canvas_config.py`** — `DEFAULT_CANVASES` and the wire ↔ engine canvas conversions (`build_canvas`, `placement_settings`).
+- **`exit_pose.py`** — `compute_exit_pose`: where a bot parks after drawing, clear of the ink and facing a marker.
 - **`canvas.py`** — the geometry/occupancy/placement engine (see below).
 
 ---
@@ -134,7 +136,7 @@ Thread-safe matchmaker between a **job queue** and the **ready-bot pool**.
   nowhere stay queued and are retried later (a region only ever fills up).
 
 Each robot is assigned exactly one **region** of a canvas (one region = one bot's
-private area), configured via `DEFAULT_CANVASES` or `POST /api/robots/canvases`.
+private area), configured via `DEFAULT_CANVASES` (`canvas_config.py`) or `POST /api/robots/canvases`.
 
 ### Placement engine (`canvas.py`) — collision-free packing
 
