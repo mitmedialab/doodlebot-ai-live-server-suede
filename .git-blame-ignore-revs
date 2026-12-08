@@ -1,0 +1,5 @@
+# Commits that only changed layout, skipped by `git blame` and GitHub's blame view.
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the repo with ruff format (layout only)
+f47849db9a290973a24bda81d37253a8b541a7d2
