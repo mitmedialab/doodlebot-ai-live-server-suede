@@ -1,0 +1,12 @@
+; DO NOT EDIT (unless you know what you are doing)
+;
+; This subdirectory is a git "subrepo", and this file is maintained by the
+; git-subrepo command. See https://github.com/ingydotnet/git-subrepo#readme
+;
+[subrepo]
+	remote = https://github.com/pmalacho-mit/suede.git
+	branch = dependency/release/core
+	commit = 421840468858b80ce8d11da63c9fa7981c8479fd
+	parent = f14d109f19494c57e684b50cf8fca12bb9e98fb2
+	method = merge
+	cmdver = 0.4.9
