@@ -1,0 +1,12 @@
+; DO NOT EDIT (unless you know what you are doing)
+;
+; This subdirectory is a git "subrepo", and this file is maintained by the
+; git-subrepo command. See https://github.com/ingydotnet/git-subrepo#readme
+;
+[subrepo]
+	remote = https://github.com/mitmedialab/doodlebot-ai-live-client-suede
+	branch = release
+	commit = 519203af6cf448a6c16e44b77e7ccd62a11dd8c3
+	parent = e352381c5b8d221b0a1d6bc779a5b315a64d13d3
+	method = merge
+	cmdver = 0.4.9
