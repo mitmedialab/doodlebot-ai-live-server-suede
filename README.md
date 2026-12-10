@@ -52,7 +52,7 @@ the routers of `pages.py`, `robots.py` and `sketches.py`.
 |---|---|---|
 | `sketches.py` | Sketch intake, moderation, trio grouping, combine → vectorize pipeline, client + admin SSE | `GET /client`, `POST /sketch`, `GET /resource/{id}`, `GET /events`, `/events/all`, `/admin/*` |
 | `robots.py` | Robot polling protocol and admin endpoints | `GET/POST /api/robots/*`, `POST /api/robots/checkin` |
-| `pages.py` | Serves the client's built pages from `doodlebot-ai-live-client-suede/` | `GET /`, `/admin`, `/robots`, … |
+| `pages.py` | Serves the client's built pages from `release/client/` | `GET /`, `/admin`, `/robots`, … |
 
 Shared code (no routes):
 
@@ -238,23 +238,26 @@ bind-mounted for persistence.
 
 ### Front-end pages
 
-The HTML ships with the server. `doodlebot-ai-live-client-suede/` is a
-[git subrepo](https://github.com/ingydotnet/git-subrepo) of the client's
-`release` branch, and `pages.py` serves `index.html`, `admin.html`, … straight
-from it. To pick up a new front-end build, run (from the repo root)
+The HTML ships with the server. The client's source (SvelteKit) lives in the
+top-level `client/` folder of this repository's `main` branch; its build is
+committed next to this README in `release/client/`, and `pages.py` serves
+`index.html`, `admin.html`, … straight from there. To change the front end
+(from the repo root):
 
 ```bash
-git subrepo pull release/doodlebot-ai-live-client-suede
+cd client && npm install   # first time only
+npm run dev                # dev server on :5173, proxies the API to the server
+./build.sh                 # writes the built pages into release/client/
 ```
 
-then redeploy the server.
+then commit the source and the built pages together, and redeploy the server.
 
 > **TODO (production deploy):** the live server at `doodlebot.media.mit.edu`
 > still gets its pages the old way: it downloads each page from `STATIC_HOST` (a
 > GitHub Pages site) and caches it, and `/static/bust` clears that cache. When
-> deploying the version that ships the pages in `doodlebot-ai-live-client-suede/`:
+> deploying the version that ships the pages in `release/client/`:
 >
-> - **before deploying**, compare the pages in `doodlebot-ai-live-client-suede/`
+> - **before deploying**, compare the pages in `release/client/`
 >   with what production serves today. The old default `STATIC_HOST` was
 >   `https://mitmedialab.github.io/doodlebot-ai-live`, a different repo from
 >   doodlebot-ai-live-client-suede, so the two builds may differ;
@@ -262,7 +265,7 @@ then redeploy the server.
 >   `doodlebot.media.mit.edu/docker/compose.yml` (unused now, but misleading);
 > - stop updating the front end by publishing to GitHub Pages and visiting
 >   `/static/bust` (that route is gone). A front-end update is now
->   `git subrepo pull` here, then a server redeploy.
+>   `client/build.sh` and a commit here, then a server redeploy.
 >
 > After deploying, open `/`, `/admin`, `/gallery`, `/robots` and `/viewer` on the
 > live server and check each one loads. Then delete this note.
