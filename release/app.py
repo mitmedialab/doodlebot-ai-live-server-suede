@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Sketch Server: mounts the sketch-flow routes (sketches.py), the robot protocol
-routes (robots.py), and the cached front-end pages (pages.py).
+routes (robots.py), and the front-end pages (pages.py).
 """
 
 import uvicorn

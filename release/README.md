@@ -52,12 +52,12 @@ the routers of `pages.py`, `robots.py` and `sketches.py`.
 |---|---|---|
 | `sketches.py` | Sketch intake, moderation, trio grouping, combine → vectorize pipeline, client + admin SSE | `GET /client`, `POST /sketch`, `GET /resource/{id}`, `GET /events`, `/events/all`, `/admin/*` |
 | `robots.py` | Robot polling protocol and admin endpoints | `GET/POST /api/robots/*`, `POST /api/robots/checkin` |
-| `pages.py` | Serves front-end pages (fetched from `STATIC_HOST`, cached on disk) | `GET /`, `/admin`, `/robots`, …, `/static/bust` |
+| `pages.py` | Serves the client's built pages from `doodlebot-ai-live-client-suede/` | `GET /`, `/admin`, `/robots`, … |
 
 Shared code (no routes):
 
-- **`config.py`** — env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, `STATIC_HOST`), the
-  `static/` page cache dir, and the sketch flow's tunables and `data/` paths.
+- **`config.py`** — env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`), and the sketch
+  flow's tunables and `data/` paths.
 - **`manager.py`** — `Manager`, the single owner of all live sketch-flow state.
 - **`sketch_store.py`** — local-disk records under `data/`: sketch metas, active sessions, gallery cutoff.
 - **`feeds.py`** — the live SSE feeds (per-client, public gallery with replay, admin).
@@ -218,7 +218,7 @@ dir as a module (`python -m server.app`), binding `0.0.0.0:5000`.
 ```
 
 The container publishes host **5001 → container 5000** (macOS AirPlay squats on
-5000). Env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, `STATIC_HOST`, and the S3
+5000). Env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, and the S3
 settings `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`)
 are read from the host; `ADMIN_TOKEN` defaults to `test` if unset. `data/` is
 bind-mounted for persistence.
@@ -238,8 +238,31 @@ bind-mounted for persistence.
 
 ### Front-end pages
 
-The HTML is **not** shipped with the server. On first request, `pages.py` fetches
-each page (`index.html`, `admin.html`, …) from `STATIC_HOST` and
-caches it on disk. After redeploying the front-end, clear the cache with
-`POST /static/bust` (or just visit `/static/bust?token=<ADMIN_TOKEN>` in a
-browser).
+The HTML ships with the server. `doodlebot-ai-live-client-suede/` is a
+[git subrepo](https://github.com/ingydotnet/git-subrepo) of the client's
+`release` branch, and `pages.py` serves `index.html`, `admin.html`, … straight
+from it. To pick up a new front-end build, run (from the repo root)
+
+```bash
+git subrepo pull release/doodlebot-ai-live-client-suede
+```
+
+then redeploy the server.
+
+> **TODO (production deploy):** the live server at `doodlebot.media.mit.edu`
+> still gets its pages the old way: it downloads each page from `STATIC_HOST` (a
+> GitHub Pages site) and caches it, and `/static/bust` clears that cache. When
+> deploying the version that ships the pages in `doodlebot-ai-live-client-suede/`:
+>
+> - **before deploying**, compare the pages in `doodlebot-ai-live-client-suede/`
+>   with what production serves today. The old default `STATIC_HOST` was
+>   `https://mitmedialab.github.io/doodlebot-ai-live`, a different repo from
+>   doodlebot-ai-live-client-suede, so the two builds may differ;
+> - remove `STATIC_HOST` from the `environment:` of
+>   `doodlebot.media.mit.edu/docker/compose.yml` (unused now, but misleading);
+> - stop updating the front end by publishing to GitHub Pages and visiting
+>   `/static/bust` (that route is gone). A front-end update is now
+>   `git subrepo pull` here, then a server redeploy.
+>
+> After deploying, open `/`, `/admin`, `/gallery`, `/robots` and `/viewer` on the
+> live server and check each one loads. Then delete this note.

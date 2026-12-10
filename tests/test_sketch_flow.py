@@ -805,7 +805,7 @@ def test_gallery_history_clear_is_admin_gated_and_durable(client: TestClient) ->
     sid_pre = _submit(client, _new_client(client), seed=211)  # history before the clear
     assert len(_drain_all_feed()) > 0
 
-    # The clear endpoint is admin-gated, like /static/bust.
+    # The clear endpoint is admin-gated.
     assert client.get("/events/all/clear").status_code == 401
     assert client.post("/events/all/clear").status_code == 401
 

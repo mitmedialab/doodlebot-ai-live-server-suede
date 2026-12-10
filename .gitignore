@@ -2,8 +2,8 @@
 **/*.png
 **/*.gif
 **/__pycache__
-static
 data
 v2_data
 tests/output
 tests/*.log
+!release/doodlebot-ai-live-client-suede/*.png

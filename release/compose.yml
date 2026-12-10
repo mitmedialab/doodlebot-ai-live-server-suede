@@ -18,9 +18,6 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_REGION: ${AWS_REGION:-}
       S3_BUCKET: ${S3_BUCKET:-}
-      # Front-end pages are fetched from here and cached in-container on first
-      # request (POST /static/bust clears the cache).
-      STATIC_HOST: ${STATIC_HOST:-https://mitmedialab.github.io/doodlebot-ai-live}
     volumes:
       # Persist runtime data. Targets live under the container WORKDIR
       # (/app/server), matching the code's relative paths.
