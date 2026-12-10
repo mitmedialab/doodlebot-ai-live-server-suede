@@ -6,4 +6,5 @@ data
 v2_data
 tests/output
 tests/*.log
-!release/doodlebot-ai-live-client-suede/*.png
+!release/client/*.png
+!client/**/*.png

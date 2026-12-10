@@ -43,9 +43,6 @@ export default defineConfig({
       output: {
         bundleStrategy: "inline"
       },
-      files: {
-        assets: "release"
-      }
     }),
   ],
   test: {

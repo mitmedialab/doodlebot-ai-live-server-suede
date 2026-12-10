@@ -1,10 +1,9 @@
-"""Front-end pages built by doodlebot-ai-live-client-suede: phone UI, admin,
+"""Front-end pages built from the client in this repo: phone UI, admin,
 gallery, robots, viewer.
 
-The built pages ship with the server: CLIENT_DIR is a git subrepo of the
-client's `release` branch, so each server commit pins the front-end it serves.
-To pick up a new front-end build, run
-`git subrepo pull release/doodlebot-ai-live-client-suede` and redeploy.
+The built pages ship with the server: CLIENT_DIR holds what `client/build.sh`
+writes, committed alongside the source it was built from. To change the front
+end, edit `client/`, run `client/build.sh`, and commit both.
 """
 
 from pathlib import Path
@@ -14,7 +13,7 @@ from fastapi.responses import FileResponse
 
 router = APIRouter()
 
-CLIENT_DIR = Path(__file__).parent / "doodlebot-ai-live-client-suede"
+CLIENT_DIR = Path(__file__).parent / "client"
 """The client's built pages. Resolved from this file, not the working directory."""
 
 
