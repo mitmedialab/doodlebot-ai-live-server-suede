@@ -179,7 +179,7 @@ async def events_all(request: Request) -> StreamingResponse:
 async def clear_events_all(request: Request) -> Response:
     """Clear the public gallery feed's replay backlog. Admin-only.
 
-    Exposed over GET (like /static/bust) so an admin can trigger it by navigating
+    Exposed over GET so an admin can trigger it by navigating
     to /events/all/clear?token=<ADMIN_TOKEN> in a browser. The clear is durable —
     a snapshot backlog won't come back after a restart. Live subscribers keep
     streaming; only the history replayed to future connections is emptied."""
