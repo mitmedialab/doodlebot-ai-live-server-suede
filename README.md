@@ -45,8 +45,10 @@ commands is picked automatically.
 
 ## Modules
 
-`app.py` is the entry point: it builds the `FastAPI` app, adds CORS, and mounts
-the routers of `pages.py`, `robots.py` and `sketches.py`.
+`app.py` is the entry point: it builds the `FastAPI` app and mounts the routers
+of `pages.py`, `robots.py` and `sketches.py`. There is no CORS: the pages are
+served by this server and call it with relative paths, so every browser request
+is same-origin (in dev, Vite proxies the API, see `client/vite.config.ts`).
 
 | Module | Responsibility | Key endpoints |
 |---|---|---|
