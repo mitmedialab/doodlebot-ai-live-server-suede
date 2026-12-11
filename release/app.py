@@ -6,20 +6,11 @@ routes (robots.py), and the front-end pages (pages.py).
 
 import uvicorn
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 from . import pages, robots, sketches
 from .config import ADMIN_TOKEN, OPENAI_API_KEY
 
 app = FastAPI()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["https://mitmedialab.github.io", "http://localhost:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 for module in (pages, robots, sketches):
     app.include_router(module.router)
