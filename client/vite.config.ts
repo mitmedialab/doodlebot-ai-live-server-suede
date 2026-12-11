@@ -3,11 +3,11 @@ import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 
-// The test server (test-server/server.py) runs on :8000 inside the container.
-// Proxy its routes through the dev server so the browser only ever talks to the
-// Vite origin (the one VS Code auto-forwards) — no need to forward :8000 or pass
-// a cross-origin ?server=. Override the target with TEST_SERVER if it moves.
-const TEST_SERVER = process.env.TEST_SERVER ?? "http://doodlebot-ai-live-server:5000/";
+// The pages call the server that served them (see src/lib/api.ts). In dev that
+// is Vite, so proxy the API routes to the real server (release/, on :5000) and
+// the browser only ever talks to the Vite origin, the one VS Code auto-forwards.
+// Override the target with API_SERVER if the server runs elsewhere.
+const API_SERVER = process.env.API_SERVER ?? "http://doodlebot-ai-live-server:5000/";
 const apiProxy = Object.fromEntries(
   // NB: proxy the admin *API* subpaths individually, not the `/admin` prefix —
   // `/admin` itself is the SvelteKit admin page route and must not be proxied.
@@ -21,8 +21,10 @@ const apiProxy = Object.fromEntries(
     "/admin/vectorization",
     "/admin/sessions",
     "/admin/test-draw",
-    "/robots",
-  ].map((path) => [path, { target: TEST_SERVER, changeOrigin: true }]),
+    // The robots API, called by static/robots.html and static/viewer.html (in dev,
+    // open them as /robots.html and /viewer.html).
+    "/api",
+  ].map((path) => [path, { target: API_SERVER, changeOrigin: true }]),
 );
 
 export default defineConfig({

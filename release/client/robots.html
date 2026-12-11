@@ -844,11 +844,9 @@
 
     <script>
       // ── Host + token (mirrors gallery.html) ────────────────────────────────
-      const MODE = "PROD";
-      const host =
-        MODE === "DEV"
-          ? "http://localhost:5001"
-          : "https://doodlebot.media.mit.edu/live";
+      // Requests go to the server that served this page. "." keeps them under
+      // its prefix (…/live/ in production), which "/" would drop.
+      const host = ".";
 
       const TOKEN_KEY = "doodlebot_admin_token";
       const tokenInput = /** @type {HTMLInputElement} */ (

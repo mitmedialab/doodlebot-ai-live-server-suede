@@ -16,5 +16,9 @@ if [ -f "$FROM" ]; then mv "$FROM" "$TO"; fi
 
 npm run build
 rm -rf build/_app
+
+# Replace the output wholesale, so it holds exactly this build: nothing in it is
+# edited by hand (hand-written pages live in static/, which the build copies).
+rm -rf "$OUT"
 mkdir -p "$OUT"
-cp build/* "$OUT"/
+cp -R build/. "$OUT"/

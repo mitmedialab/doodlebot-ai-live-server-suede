@@ -1,30 +1,17 @@
 <script lang="ts" module>
   import { describeRobotColor } from "$lib/color";
-
-  type SSEPayload = {
-    sketch: string;
-    session: string;
-    status?: "approved" | "innapropriate" | "complex";
-    companions?: string[];
-    vectorization?: string;
-    robot?: string;
-    color?: string;
-  };
-
-  const resourceURL = (server: string, identifier: string) =>
-    `${server}/resource/${identifier}`;
+  import { resourceURL, type SSEPayload } from "$lib/api";
 
   const process = (
     payload: SSEPayload,
     pipelineBySketch: Map<string, PipelineModel>,
     pages: PagesModel<PipelineModel, typeof page>,
-    server: string,
   ): true => {
     const { sketch } = payload;
     const pipeline = pipelineBySketch.get(sketch);
 
     if (!pipeline) {
-      const model = new PipelineModel(resourceURL(server, sketch));
+      const model = new PipelineModel(resourceURL(sketch));
       pages.items.splice(0, 0, model);
       pipelineBySketch.set(sketch, model);
       return true;
@@ -46,7 +33,7 @@
       case "approved":
         if (!payload.companions) return true;
         for (const companion of payload.companions) {
-          const url = resourceURL(server, companion);
+          const url = resourceURL(companion);
           if (pipeline.combination.companions.includes(url)) continue;
           pipeline.pairImage(url);
         }
@@ -55,7 +42,7 @@
         return true;
       case "combining":
         if (!payload.vectorization) return true;
-        pipeline.finishVectorizing(resourceURL(server, payload.vectorization));
+        pipeline.finishVectorizing(resourceURL(payload.vectorization));
         return true;
       case "robot-selection":
         // The server assigns a robot and its hat color (a hex string). Translate
@@ -102,14 +89,6 @@
 
   let opener = $state<OpenSketchPad>();
 
-  // Default to same-origin, root-absolute paths (e.g. `/resource/…`) so requests
-  // go through the Vite dev proxy → the test server. Pass ?server=http://host:port
-  // only to hit a server on a different origin directly.
-  const server =
-    typeof window === "undefined"
-      ? "."
-      : (new URLSearchParams(window.location.search).get("server") ?? ".");
-
   // The room/session key from the URL (?session=<token>). Not a secret — it just
   // scopes submissions to an active event session. Held for the whole session
   // and sent on every sketch POST; without it, submissions can't be accepted, so
@@ -133,7 +112,7 @@
     clientId = (async () => {
       let client = localStorage.getItem("ai-live-client-id");
       if (!client) {
-        const response = await fetch(`${server}/client`, { method: "GET" });
+        const response = await fetch("./client", { method: "GET" });
         client = (await response.json())["client"] as string;
         // Persist so a returning client replays its history on reconnect.
         localStorage.setItem("ai-live-client-id", client);
@@ -142,11 +121,11 @@
       // Stream updates for this client. Replayed history arrives first (oldest
       // sketch → newest), then live updates; `process` handles both.
       source = new EventSource(
-        `${server}/events?client=${encodeURIComponent(client)}`,
+        `./events?client=${encodeURIComponent(client)}`,
       );
       source.onmessage = (event) => {
         const payload = JSON.parse(event.data) as SSEPayload;
-        process(payload, pipelineByHash, pages, server);
+        process(payload, pipelineByHash, pages);
       };
       return client;
     })();
@@ -194,7 +173,7 @@
         const client = await clientId;
         if (!client) return;
 
-        const response = await fetch(`${server}/sketch`, {
+        const response = await fetch("./sketch", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ client, session, sketch: dataUrl }),

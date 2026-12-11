@@ -63,13 +63,13 @@
     }
 
     /** Fold one already-session-matched payload into its entry. */
-    process(payload: SSEPayload, server: string) {
+    process(payload: SSEPayload) {
       const { sketch, session } = payload;
       if (session !== this.session) return;
 
       let entry = this.byId.get(sketch);
       if (!entry) {
-        entry = new GalleryEntry(sketch, resourceURL(server, sketch));
+        entry = new GalleryEntry(sketch, resourceURL(sketch));
         this.byId.set(sketch, entry);
         this.entries.push(entry);
       }
@@ -78,13 +78,13 @@
 
       if (payload.companions) {
         for (const companion of payload.companions) {
-          const url = resourceURL(server, companion);
+          const url = resourceURL(companion);
           if (!entry.companions.includes(url)) entry.companions.push(url);
         }
       }
 
       if (payload.vectorization)
-        entry.vectorization = resourceURL(server, payload.vectorization);
+        entry.vectorization = resourceURL(payload.vectorization);
 
       // The server assigns a robot and its hat color (a hex string); translate
       // it into the CSS filter that repaints the red beret overlay to match.

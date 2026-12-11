@@ -32,7 +32,6 @@
 <Sweater
   body={async ({ set, delay, note }) => {
     const session = "test";
-    const server = ".";
     const model = set(new GalleryModel(session));
 
     // ── Deterministic RNG (mulberry32) so a reload replays the same show ──
@@ -70,7 +69,7 @@
     const emit = (payload: SSEPayload, label: string) => {
       console.log("[gallery-sim]", label, payload);
       note(label);
-      model.process(payload, server);
+      model.process(payload);
     };
 
     // ── Actions ─────────────────────────────────────────────────────────

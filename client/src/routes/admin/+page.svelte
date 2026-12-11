@@ -8,25 +8,23 @@
     type SketchStatus,
     type SubmitterStats,
   } from "./model.svelte";
+  import { resourceURL } from "$lib/api";
 
   // ── Connection config ──────────────────────────────────────────────────────
-  // Same convention as the client page: default to same-origin ("."), so requests
-  // ride the Vite dev proxy; override with ?server=http://host:port. The admin
+  // Requests go to the server that served this page (see $lib/api). The admin
   // token rides the query string (EventSource can't set headers); default "test"
   // matches the dev ADMIN_TOKEN and can be overridden with ?token= or the field.
   const params =
     typeof window === "undefined"
       ? new URLSearchParams()
       : new URLSearchParams(window.location.search);
-  const server = params.get("server") ?? ".";
 
   let token = $state(params.get("token") ?? "test");
   let connected = $state(false);
   let lastError = $state<string | null>(null);
 
-  const resourceURL = (id: string) => `${server}/resource/${id}`;
   const withToken = (path: string) =>
-    `${server}${path}?token=${encodeURIComponent(token)}`;
+    `.${path}?token=${encodeURIComponent(token)}`;
 
   // ── Queues ─────────────────────────────────────────────────────────────────
   // Reactive arrays drive the galleries; the by-id maps let repeated backlog
@@ -94,7 +92,7 @@
   $effect(() => {
     const t = token; // track
     const source = new EventSource(
-      `${server}/admin/events?token=${encodeURIComponent(t)}`,
+      `./admin/events?token=${encodeURIComponent(t)}`,
     );
     connected = false;
     source.onopen = () => {
