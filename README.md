@@ -238,11 +238,17 @@ bind-mounted for persistence.
 
 ### Front-end pages
 
-The HTML ships with the server. The client's source (SvelteKit) lives in the
-top-level `client/` folder of this repository's `main` branch; its build is
-committed next to this README in `release/client/`, and `pages.py` serves
-`index.html`, `admin.html`, … straight from there. To change the front end
-(from the repo root):
+The HTML ships with the server. The client's source lives in the top-level
+`client/` folder of this repository's `main` branch: the SvelteKit pages (`/`,
+`/admin`, `/gallery`) in `client/src/routes/`, and the hand-written robots and
+viewer pages and the images in `client/static/`, which the build copies as they
+are. Its build is committed next to this README in `release/client/`, and
+`pages.py` serves `index.html`, `admin.html`, … straight from there. Never edit
+`release/client/` by hand: each build replaces it entirely.
+
+Every page calls the server that served it, with paths relative to the page
+(`./sketch`), so they need no server address and work under a prefix such as
+production's `/live/`. To change the front end (from the repo root):
 
 ```bash
 cd client && npm install   # first time only
@@ -251,6 +257,7 @@ npm run dev                # dev server on :5173, proxies the API to the server
 ```
 
 then commit the source and the built pages together, and redeploy the server.
+In dev, the hand-written pages are at `/robots.html` and `/viewer.html`.
 
 > **TODO (production deploy):** the live server at `doodlebot.media.mit.edu`
 > still gets its pages the old way: it downloads each page from `STATIC_HOST` (a
@@ -268,4 +275,7 @@ then commit the source and the built pages together, and redeploy the server.
 >   `client/build.sh` and a commit here, then a server redeploy.
 >
 > After deploying, open `/`, `/admin`, `/gallery`, `/robots` and `/viewer` on the
-> live server and check each one loads. Then delete this note.
+> live server and check each one loads. `/robots` and `/viewer` used to call
+> `https://doodlebot.media.mit.edu/live` by hardcoded address and now call
+> `./api/robots…` next to the page: check their robot lists load. Then delete
+> this note.
