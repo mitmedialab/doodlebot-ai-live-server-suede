@@ -17,8 +17,8 @@ CLIENT_DIR = Path(__file__).parent / "client"
 """The client's built pages. Resolved from this file, not the working directory."""
 
 
-def _serve(filename: str) -> FileResponse:
-    return FileResponse(CLIENT_DIR / filename)
+def _serve(filename: str, media_type: str | None = None) -> FileResponse:
+    return FileResponse(CLIENT_DIR / filename, media_type=media_type)
 
 
 @router.get("/")
@@ -33,12 +33,14 @@ async def gallery_page() -> FileResponse:
 
 @router.get("/robots")
 async def robots_page() -> FileResponse:
-    return _serve("robots.html")
+    # Hand-written HTML served by a client route, which the build writes out
+    # under the route's name, with no extension: say it's HTML.
+    return _serve("robots", "text/html")
 
 
 @router.get("/viewer")
 async def viewer_page() -> FileResponse:
-    return _serve("viewer.html")
+    return _serve("viewer", "text/html")  # as robots
 
 
 @router.get("/admin")
