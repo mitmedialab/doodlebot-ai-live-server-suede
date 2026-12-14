@@ -241,11 +241,14 @@ bind-mounted for persistence.
 ### Front-end pages
 
 The HTML ships with the server. The client's source lives in the top-level
-`client/` folder of this repository's `main` branch: the SvelteKit pages (`/`,
-`/admin`, `/gallery`) in `client/src/routes/`, and the hand-written robots and
-viewer pages and the images in `client/static/`, which the build copies as they
-are. Its build is committed next to this README in `release/client/`, and
-`pages.py` serves `index.html`, `admin.html`, … straight from there. Never edit
+`client/` folder of this repository's `main` branch. Every page is a route in
+`client/src/routes/`, at the same address in dev and on the server: the Svelte
+pages (`/`, `/admin`, `/gallery`), and the robots and viewer pages, which are
+hand-written HTML (`robots/robots.html`) served as is by a `+server.ts` next to
+them. The images are in `client/static/`, which the build copies as they are.
+Its build is committed next to this README in `release/client/`, and `pages.py`
+serves `index.html`, `admin.html`, … straight from there (the build writes the
+hand-written pages as `robots` and `viewer`, with no extension). Never edit
 `release/client/` by hand: each build replaces it entirely.
 
 Every page calls the server that served it, with paths relative to the page
@@ -259,7 +262,6 @@ npm run dev                # dev server on :5173, proxies the API to the server
 ```
 
 then commit the source and the built pages together, and redeploy the server.
-In dev, the hand-written pages are at `/robots.html` and `/viewer.html`.
 
 > **TODO (production deploy):** the live server at `doodlebot.media.mit.edu`
 > still gets its pages the old way: it downloads each page from `STATIC_HOST` (a

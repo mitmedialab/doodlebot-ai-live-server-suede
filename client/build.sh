@@ -18,7 +18,7 @@ npm run build
 rm -rf build/_app
 
 # Replace the output wholesale, so it holds exactly this build: nothing in it is
-# edited by hand (hand-written pages live in static/, which the build copies).
+# edited by hand (hand-written pages live in src/routes/, like the others).
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -R build/. "$OUT"/

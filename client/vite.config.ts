@@ -21,8 +21,7 @@ const apiProxy = Object.fromEntries(
     "/admin/vectorization",
     "/admin/sessions",
     "/admin/test-draw",
-    // The robots API, called by static/robots.html and static/viewer.html (in dev,
-    // open them as /robots.html and /viewer.html).
+    // The robots API, called by the robots and viewer pages.
     "/api",
   ].map((path) => [path, { target: API_SERVER, changeOrigin: true }]),
 );
