@@ -24,7 +24,7 @@ combine step, the vectorizer, and a live model of every physical canvas
    ▼                                    ▼
  sketch ──admin approves──▶ grouped into a trio (per session)
                                         │
-                                        ▼  OpenAI image model (COMBINE_MODEL)
+                                        ▼  image model via Parley (COMBINE_MODEL)
                                    combined drawing
                                         │
                                         ▼  vectorize (image → line/arc/spin commands)
@@ -58,7 +58,7 @@ is same-origin (in dev, Vite proxies the API, see `client/vite.config.ts`).
 
 Shared code (no routes):
 
-- **`config.py`** — env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`), and the sketch
+- **`config.py`** — env vars (`PARLEY_API_KEY`, `ADMIN_TOKEN`), and the sketch
   flow's tunables and `data/` paths.
 - **`manager.py`** — `Manager`, the single owner of all live sketch-flow state.
 - **`sketch_store.py`** — local-disk records under `data/`: sketch metas, active sessions, gallery cutoff.
@@ -220,10 +220,36 @@ dir as a module (`python -m server.app`), binding `0.0.0.0:5000`.
 ```
 
 The container publishes host **5001 → container 5000** (macOS AirPlay squats on
-5000). Env vars (`OPENAI_API_KEY`, `ADMIN_TOKEN`, and the S3
+5000). Env vars (`PARLEY_API_KEY`, `ADMIN_TOKEN`, and the S3
 settings `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`)
 are read from the host; `ADMIN_TOKEN` defaults to `test` if unset. `data/` is
 bind-mounted for persistence.
+
+The combine step calls its image model through
+[Parley](https://parley-docs.mit.edu), MIT's OpenAI-compatible gateway, with the
+OpenAI SDK pointed at `PARLEY_BASE_URL` (default `https://parley.api.mit.edu/v1`).
+The model and quality are `COMBINE_MODEL` and `COMBINE_QUALITY` in `config.py`.
+
+> **TEMPORARY (test mode):** Parley can't take images as input to an image model
+> yet: it has no image edits endpoint, and it strips OpenAI's `image_generation`
+> tool from Responses API requests (the response's `tools` comes back `[]`). So
+> the combine **ignores the sketches** and draws `COMBINE_TEST_PROMPT` (a sun)
+> from text alone, which lets vectorizing, admin review and the robots run for
+> real. **Do not deploy this to the live installation:** every trio would become
+> the same kind of sun. Once Parley can take the sketches, restore a real combine
+> and delete `COMBINE_TEST_PROMPT` and this note.
+
+> **TODO (production deploy):** the live server still calls OpenAI directly with
+> `OPENAI_API_KEY`. When deploying the version that uses Parley, in
+> `doodlebot.media.mit.edu/docker/compose.yml`:
+>
+> - add `PARLEY_API_KEY: ${PARLEY_API_KEY:-}` to `environment:` and set it on the
+>   host (e.g. in the `.env` next to that file), **in the same deploy as the new
+>   code**. Otherwise every combine fails with an authentication error;
+> - remove `OPENAI_API_KEY` from `environment:` (unused now, but misleading).
+>
+> After deploying, run one trio through and check it combines. Then delete this
+> note.
 
 > **TODO (production deploy):** the live server is started from
 > `doodlebot.media.mit.edu/docker/compose.yml`, not this repo's `compose.yml`. When

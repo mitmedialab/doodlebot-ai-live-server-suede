@@ -3,7 +3,10 @@
 import os
 from pathlib import Path
 
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+# The image model is reached through Parley, MIT's OpenAI-compatible gateway
+# (https://parley-docs.mit.edu): the OpenAI SDK, pointed at Parley's base URL.
+PARLEY_API_KEY = os.environ.get("PARLEY_API_KEY", "")
+PARLEY_BASE_URL = os.environ.get("PARLEY_BASE_URL", "https://parley.api.mit.edu/v1")
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "test")
 
 
@@ -54,8 +57,20 @@ TRIO_FILL_AFTER = float(os.environ.get("TRIO_FILL_AFTER", "30.0"))
 # session must still be active (see /admin/sessions). Empty disables auto mode.
 AUTO_SESSION_PREFIX = os.environ.get("AUTO_SESSION_PREFIX", "auto")
 
-# The image model + prompt used to combine a trio into one drawing.
-COMBINE_MODEL = "gpt-image-2.5-sunburst"
+# The image model, quality + prompt used to combine a trio into one drawing.
+# Parley's image endpoint takes "openai/"-prefixed names: gpt-image-2,
+# gpt-image-2.6-flare or gpt-image-2.6-sunburst. gpt-image-2 at "low" is the
+# cheapest option for now (assumed, not checked against Parley's prices).
+COMBINE_MODEL = "openai/gpt-image-2"
+COMBINE_QUALITY = "low"
+
+# TEMPORARY (see combine.py): what gets drawn in place of the real combine, until
+# Parley can take the sketches as input. It keeps COMBINE_PROMPT's rules for a
+# robot pen, so the vectorizer gets something drawable.
+COMBINE_TEST_PROMPT = """\
+A simple, cheerful sun drawn as minimalist line art: a circle with a few straight \
+rays, on a clean white background. Use at most 6 smooth, continuous black strokes \
+of consistent weight. No shading, fill, texture, text or tiny details."""
 COMBINE_PROMPT = """\
 Create an imaginative, evocative doodle on a clean white background using simple, continuous black strokes. Draw inspiration from the three provided seed doodles, incorporating or reinterpreting their visual elements in unexpected and creative ways.
 

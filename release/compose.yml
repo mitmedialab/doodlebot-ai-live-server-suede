@@ -12,7 +12,7 @@ services:
     environment:
       # API keys and admin token are read from the host environment (see
       # config.py). Defaults apply if unset: ADMIN_TOKEN falls back to "test".
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PARLEY_API_KEY: ${PARLEY_API_KEY:-}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-test}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}

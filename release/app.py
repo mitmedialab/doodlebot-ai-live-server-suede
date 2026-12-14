@@ -8,7 +8,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from . import pages, robots, sketches
-from .config import ADMIN_TOKEN, OPENAI_API_KEY
+from .config import ADMIN_TOKEN, PARLEY_API_KEY
 
 app = FastAPI()
 
@@ -25,7 +25,7 @@ if __name__ == "__main__":
         print("  ⚠  WARNING: Using default ADMIN_TOKEN!")
     else:
         print(f"  Admin token  : {ADMIN_TOKEN}")
-    print(f"  OpenAI key   : {'set ✓' if OPENAI_API_KEY else 'NOT SET ✗'}")
+    print(f"  Parley key   : {'set ✓' if PARLEY_API_KEY else 'NOT SET ✗'}")
     print("=" * 60)
 
     print()
