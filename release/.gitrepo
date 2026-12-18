@@ -6,7 +6,7 @@
 [subrepo]
 	remote = https://github.com/mitmedialab/doodlebot-ai-live-server-suede
 	branch = release
-	commit = 0cd3e65c7d7d755b72b359baf8d071fc5e8f773b
-	parent = ec7f70f34e82006b48ff04a9de818df1e630878a
+	commit = dc2cc7802d9be5d4a8aa85e416b6dd71d13af8c0
+	parent = 2e12b0b4c29367471742b7dc26f0970312ebef48
 	method = merge
 	cmdver = 0.4.9
