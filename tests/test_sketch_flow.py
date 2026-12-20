@@ -522,6 +522,58 @@ def test_two_options_offered_then_chosen_to_robot(client: TestClient) -> None:
     )
 
 
+def test_owners_watch_the_robot_draw(client: TestClient) -> None:
+    trio = _make_trio(client, seeds=[14, 15, 16])
+    pending = _wait_until(lambda: _pending_vec_for(trio))
+    assert pending is not None
+    _arm_robot("bot-live", "#336699")
+    client.post(
+        "/admin/vectorization",
+        params={"token": TOKEN},
+        json={
+            "vectorization_id": pending.id,
+            "commands": [c.model_dump() for c in pending.command_options[0]],
+        },
+    )
+    manager = sketches.manager
+    assert _wait_until(
+        lambda: all(manager.sketches[s].state == "complete" for s in trio)
+    )
+    job = coordinator.check_in(
+        CheckIn.Request(name="bot-live", status="ready", pose=Pose(x=0.0, y=0.0))
+    )
+    assert job.action == "draw"
+
+    owner = manager.sketches[trio[0]].client_id
+    queue = manager.subscribe(owner)
+    assert not any("drawing" in e for e in _drain_queue(queue)), "robot hasn't begun"
+    logged = {s: len(_events(s)) for s in trio}
+    gallery = len(manager.all_feed.history)
+
+    assert coordinator.report_progress("bot-live", job.jobId, 0)
+    assert coordinator.report_progress("bot-live", job.jobId, 1)
+    frames = [e for e in _drain_queue(queue) if e["sketch"] == trio[0]]
+    assert [e["drawing"]["completed"] for e in frames] == [0, 1]
+    assert all(e["drawing"]["color"] == "#336699" for e in frames)
+    # The geometry comes once, with an entry for every command the robot was sent.
+    assert len(frames[0]["drawing"]["segments"]) == len(job.commands)
+    assert "segments" not in frames[1]["drawing"]
+
+    # Opening the page part-way through gets the geometry and the current position.
+    late = manager.subscribe(owner)
+    replayed = [
+        e for e in _drain_queue(late) if e["sketch"] == trio[0] and "drawing" in e
+    ]
+    assert [e["drawing"]["completed"] for e in replayed] == [1]
+    assert len(replayed[0]["drawing"]["segments"]) == len(job.commands)
+
+    # None of it was logged or shown in the gallery.
+    assert {s: len(_events(s)) for s in trio} == logged
+    assert len(manager.all_feed.history) == gallery
+    manager.unsubscribe(owner, queue)
+    manager.unsubscribe(owner, late)
+
+
 def test_admin_trims_chosen_option(client: TestClient) -> None:
     trio = _make_trio(client, seeds=[21, 22, 23])
     pending = _wait_until(lambda: _pending_vec_for(trio))
@@ -1065,6 +1117,7 @@ def _run_standalone() -> int:
     scenarios = [
         test_sketch_gated_until_admin_and_rejection,
         test_two_options_offered_then_chosen_to_robot,
+        test_owners_watch_the_robot_draw,
         test_admin_trims_chosen_option,
         test_combine_concurrency_is_bounded,
         test_combine_retries_on_rate_limit,

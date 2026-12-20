@@ -27,6 +27,16 @@ SubmissionRejection = Literal["inactive session"]
 RobotKind = Literal["doughnut"]
 
 
+class LiveDrawing(BaseModel):
+    """How far the robot is through a sketch's drawing."""
+
+    color: str
+    completed: int  # commands finished; the robot is on the one at this index
+    segments: list[list[tuple[float, float]]] | None = None
+    """The ink of every command (mm), empty for those that draw nothing. Only on the
+    first frame of a connection's view of the drawing; later ones omit it."""
+
+
 class ClientSSEPayload(BaseModel):
     """One update pushed to a client over the SSE feed. Matches the client's
     ``SSEPayload`` type exactly, including the (intentional) ``innapropriate``
@@ -43,6 +53,9 @@ class ClientSSEPayload(BaseModel):
     vectorization: str | None = None
     robot: str | None = None
     color: str | None = None
+    # Live only: sent to the sketch's owner but never logged or shown in the gallery
+    # (see Manager._on_progress).
+    drawing: LiveDrawing | None = None
 
     def encode(self) -> str:
         return self.model_dump_json(exclude_none=True)

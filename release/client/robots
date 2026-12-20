@@ -2136,6 +2136,7 @@
           exitPose: null,
           busy: false, // guards against overlapping check-ins
           timer: 0,
+          progressTimer: 0,
         };
         virtualBots.set(name, vr);
         // First tick immediately, then once a second — matches the real bot cadence.
@@ -2189,6 +2190,7 @@
         const vr = virtualBots.get(name);
         if (!vr) return;
         clearInterval(vr.timer);
+        clearInterval(vr.progressTimer);
         virtualBots.delete(name);
         renderVirtualRobots();
       }
@@ -2255,6 +2257,7 @@
             vr.drawMs =
               vr.drawOverrideMs ||
               Math.min(10000, 1200 + (data.commands || []).length * 150);
+            vrReportProgress(vr, data.jobId, (data.commands || []).length);
           }
         } catch (e) {
           vr.lastReply = "offline";
@@ -2262,6 +2265,27 @@
           vr.busy = false;
           renderVirtualRobots();
         }
+      }
+
+      /** Report which command a virtual robot is on, as a real one does, spreading
+       *  the commands evenly over its draw time. */
+      function vrReportProgress(vr, jobId, commandCount) {
+        let sent = -1;
+        const report = () => {
+          const share = Math.min(1, (Date.now() - vr.drawStartedAt) / vr.drawMs);
+          const commandIndex = Math.floor(share * commandCount);
+          if (share >= 1) clearInterval(vr.progressTimer);
+          if (commandIndex === sent) return;
+          sent = commandIndex;
+          fetch(`${host}/api/robots/progress`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: vr.name, jobId, commandIndex }),
+          }).catch(() => {}); // only for watching; the drawing goes on without it
+        };
+        clearInterval(vr.progressTimer);
+        vr.progressTimer = setInterval(report, 150);
+        report();
       }
 
       const VSTATE_CLS = {

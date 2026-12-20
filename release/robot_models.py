@@ -112,6 +112,16 @@ CheckInResponse: TypeAlias = Annotated[
 ]
 
 
+class DrawProgress(BaseModel):
+    """A bot's report of how far through its job's ``commands`` it is."""
+
+    name: str
+    jobId: str
+    commandIndex: int = Field(ge=0)
+    """The command the bot is starting, i.e. how many it has finished. Equal to the
+    number of commands once the drawing is done."""
+
+
 class DrawingJob(BaseModel):
     """A unit of work: a vectorized drawing awaiting a bot + a place to put it."""
 

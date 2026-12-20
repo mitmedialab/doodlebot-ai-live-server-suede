@@ -23,7 +23,7 @@ from .config import (
     TRIO_SIZE,
     VECTORIZATION_OPTIONS,
 )
-from .coordinator import coordinator, enqueue_drawing
+from .coordinator import DrawingProgress, coordinator, enqueue_drawing
 from .drawing import _render_commands_svg
 from .feeds import Feed, ReplayFeed
 from .pipeline import combine_and_vectorize
@@ -33,6 +33,7 @@ from .sketch_models import (
     Admin,
     Client,
     ClientSSEPayload,
+    LiveDrawing,
     Sketch,
     SketchResponse,
     SketchStatus,
@@ -115,6 +116,10 @@ class Manager:
         # Admin-configured active session tokens. A sketch is accepted only if its
         # submission's session is in here. Loaded from disk below.
         self.active_sessions: set[str] = set()
+        # The robot job drawing each sketch. In memory only, like the coordinator's
+        # own record of the job.
+        self._sketch_jobs: dict[str, str] = {}
+        coordinator.progress_listeners.append(self._on_progress)
         self._load_from_disk()
 
     # -- startup recovery ---------------------------------------------------
@@ -191,11 +196,16 @@ class Manager:
         replayed history. Synchronous (no awaits) so the snapshot + registration
         is atomic against concurrently-emitted live events."""
         client = self.ensure_client(client_id)
-        return client.feed.subscribe(
-            payload.encode()
-            for sketch_id in client.sketch_ids
-            for payload in self.sketches[sketch_id].events
-        )
+        backlog: list[str] = []
+        for sketch_id in client.sketch_ids:
+            sketch = self.sketches[sketch_id]
+            backlog += [payload.encode() for payload in sketch.events]
+            # Progress isn't in the event log, so add where the drawing is now.
+            job_id = self._sketch_jobs.get(sketch_id)
+            progress = coordinator.drawing_progress(job_id) if job_id else None
+            if progress is not None:
+                backlog.append(self._progress_payload(sketch, progress, True).encode())
+        return client.feed.subscribe(backlog)
 
     def unsubscribe(self, client_id: str, queue: "asyncio.Queue[str]") -> None:
         client = self.clients.get(client_id)
@@ -315,6 +325,41 @@ class Manager:
         # encoded payload; no client identity is added — whatever is on
         # ClientSSEPayload is enough.
         self.all_feed.publish(data)
+
+    # -- drawing progress ---------------------------------------------------
+
+    def _on_progress(self, progress: DrawingProgress, first: bool) -> None:
+        """Tell everyone whose sketch is in this drawing how far the robot has got.
+
+        Deliberately not ``_emit``: there is a report per command, and logging each
+        one would bloat every sketch's history and the public gallery feed."""
+        for sketch_id, job_id in self._sketch_jobs.items():
+            if job_id != progress.job_id:
+                continue
+            sketch = self.sketches[sketch_id]
+            owner = self.clients.get(sketch.client_id)
+            if owner is not None:
+                owner.feed.publish(
+                    self._progress_payload(sketch, progress, first).encode()
+                )
+
+    def _progress_payload(
+        self, sketch: Sketch, progress: DrawingProgress, with_segments: bool
+    ) -> ClientSSEPayload:
+        return ClientSSEPayload(
+            sketch=sketch.id,
+            session=sketch.session,
+            drawing=LiveDrawing(
+                color=coordinator.color_for_robot(progress.robot_name),
+                completed=progress.completed or 0,
+                segments=[
+                    [(round(x, 1), round(y, 1)) for x, y in segment]
+                    for segment in progress.segments
+                ]
+                if with_segments
+                else None,
+            ),
+        )
 
     # -- sketch approval (admin) -------------------------------------------
 
@@ -578,6 +623,8 @@ class Manager:
         "doughnut", so that's what we report; when the pool grows, map the
         assigned bot to its kind here."""
         job = await asyncio.to_thread(enqueue_drawing, commands, None, source)
+        for sketch in trio:
+            self._sketch_jobs[sketch.id] = job.jobId
 
         # Poll for a real assignment. The job remains queued in the coordinator
         # even past the timeout, so a bot that comes online later still draws it;

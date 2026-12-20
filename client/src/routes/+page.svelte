@@ -10,6 +10,12 @@
     const { sketch } = payload;
     const pipeline = pipelineBySketch.get(sketch);
 
+    // Live only, and independent of which screen the pipeline is on.
+    if (payload.drawing) {
+      pipeline?.drawingProgress(payload.drawing);
+      return true;
+    }
+
     if (!pipeline) {
       const model = new PipelineModel(resourceURL(sketch));
       pages.items.splice(0, 0, model);

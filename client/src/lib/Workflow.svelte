@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import LiveDrawing, { type LiveDrawingModel } from "./LiveDrawing.svelte";
+
   /** Visual state of a section: neutral while idle, animated blue while
    *  working, solid green/red once it resolves. */
   export type WorkflowStatus = "idle" | "processing" | "success" | "error";
@@ -60,6 +62,8 @@
     frameText = $state<string | undefined>(undefined);
     severed = $state(false);
     companions = $state<string[]>([]);
+    /** The robot's drawing in progress, shown in place of `image`. */
+    drawing = $state<LiveDrawingModel | undefined>(undefined);
 
     constructor(init: WorkflowSectionInit) {
       this.label = init.label;
@@ -127,7 +131,9 @@
   let { sections = defaults }: Props = $props();
 
   // Click any frame/companion image to expand it into a lightbox modal.
-  let lightbox = $state<{ src: string; alt: string } | null>(null);
+  let lightbox = $state<
+    { src: string; alt: string } | { drawing: LiveDrawingModel } | null
+  >(null);
   const openLightbox = (src: string, alt: string) => (lightbox = { src, alt });
   const closeLightbox = () => (lightbox = null);
 
@@ -166,6 +172,15 @@
             <span class="frame-text" transition:fade={{ duration: 180 }}>
               {section.frameText}
             </span>
+          {:else if section.drawing}
+            {@const drawing = section.drawing}
+            <button
+              type="button"
+              class="img-btn"
+              onclick={() => (lightbox = { drawing })}
+            >
+              <LiveDrawing model={drawing} />
+            </button>
           {:else if section.image && !section.shaped}
             <button
               type="button"
@@ -320,12 +335,21 @@
     onkeydown={onKeydown}
     transition:fade={{ duration: 180 }}
   >
-    <img
-      class="lightbox-img"
-      src={lightbox.src}
-      alt={lightbox.alt}
-      transition:scale={{ duration: 240, start: 0.85, easing: backOut }}
-    />
+    {#if "drawing" in lightbox}
+      <div
+        class="lightbox-img lightbox-drawing"
+        transition:scale={{ duration: 240, start: 0.85, easing: backOut }}
+      >
+        <LiveDrawing model={lightbox.drawing} />
+      </div>
+    {:else}
+      <img
+        class="lightbox-img"
+        src={lightbox.src}
+        alt={lightbox.alt}
+        transition:scale={{ duration: 240, start: 0.85, easing: backOut }}
+      />
+    {/if}
     <button class="lightbox-close" onclick={closeLightbox} aria-label="Close">
       {@render x()}
     </button>
@@ -801,6 +825,12 @@
     border-radius: 12px;
     background: #fff;
     box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+  }
+  .lightbox-drawing {
+    box-sizing: border-box;
+    width: min(90vw, 90vh);
+    height: min(90vw, 90vh);
+    padding: 5%;
   }
   /* close chip, echoing the frame pills */
   .lightbox-close {

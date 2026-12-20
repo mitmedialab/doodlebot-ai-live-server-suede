@@ -53,7 +53,7 @@ is same-origin (in dev, Vite proxies the API, see `client/vite.config.ts`).
 | Module | Responsibility | Key endpoints |
 |---|---|---|
 | `sketches.py` | Sketch intake, moderation, trio grouping, combine → vectorize pipeline, client + admin SSE | `GET /client`, `POST /sketch`, `GET /resource/{id}`, `GET /events`, `/events/all`, `/admin/*` |
-| `robots.py` | Robot polling protocol and admin endpoints | `GET/POST /api/robots/*`, `POST /api/robots/checkin` |
+| `robots.py` | Robot polling protocol and admin endpoints | `GET/POST /api/robots/*`, `POST /api/robots/checkin`, `POST /api/robots/progress` |
 | `pages.py` | Serves the client's built pages from `release/client/` | `GET /`, `/admin`, `/robots`, … |
 
 Shared code (no routes):
@@ -122,6 +122,10 @@ canvas model**, not the bots.
    server replies `wait` (nothing to do) or `draw` (a job).
 3. **Draw** — bot drives to `navigateTo` (the drawing's first ink point + an
    approach heading), runs `commands`, follows `exitPath` off-canvas, then loops.
+   While drawing it may `POST /api/robots/progress` with
+   `{name, jobId, commandIndex}` as it starts each command, and once more at the
+   end. The people whose sketches are in the drawing see it fill in live (over
+   `GET /events`; progress is kept in memory only, and isn't in the gallery feed).
 
 ### The coordinator (`_Coordinator`, one process-wide singleton)
 

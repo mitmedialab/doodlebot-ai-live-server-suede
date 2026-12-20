@@ -8,8 +8,9 @@ import random
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import (
+    Callable,
     Optional,
 )
 
@@ -58,6 +59,19 @@ class _StagedJob:
     commands: list[DrawingCommand]  # the drawing with its lead-in stripped off
     strokes: list  # the ink in world mm, exactly as the bot will draw it
     exit_pose: Pose  # where the bot goes afterwards; the same pose the record keeps
+
+
+@dataclass
+class DrawingProgress:
+    """How far a robot is through one drawing, and the geometry to show it with."""
+
+    job_id: str
+    robot_name: str
+    #: Per command, the ink it draws (mm, upright as in the served SVG rather than
+    #: as placed on the canvas); empty for commands that draw nothing.
+    segments: list[Stroke]
+    #: Commands finished so far, or None until the robot first reports.
+    completed: Optional[int] = None
 
 
 class _FreeFractions:
@@ -151,6 +165,10 @@ class _Coordinator:
             seed
         )  # drives scatter placement (deterministic if seeded)
         self.drawingDictionary: dict[str, list[Stroke]] = {}
+        self._progress: dict[str, DrawingProgress] = {}  # by job id
+        #: Called, outside the lock, with each advance a robot reports. The flag is
+        #: True for a drawing's first report.
+        self.progress_listeners: list[Callable[[DrawingProgress, bool], None]] = []
 
     # -- canvas config ------------------------------------------------------ #
 
@@ -293,6 +311,35 @@ class _Coordinator:
                 )
 
             return CheckIn.Wait()
+
+    # -- drawing progress --------------------------------------------------- #
+
+    def report_progress(self, robot_name: str, job_id: str, completed: int) -> bool:
+        """Record that ``robot_name`` has finished ``completed`` of the job's
+        commands. Returns False if that job isn't this robot's.
+
+        Reports can repeat or arrive late; one that doesn't advance is ignored."""
+        with self._lock:
+            progress = self._progress.get(job_id)
+            if progress is None or progress.robot_name != robot_name:
+                return False
+            completed = min(completed, len(progress.segments))
+            first = progress.completed is None
+            if progress.completed is not None and completed <= progress.completed:
+                return True
+            progress.completed = completed
+            snapshot = replace(progress)
+        for listener in self.progress_listeners:
+            listener(snapshot, first)
+        return True
+
+    def drawing_progress(self, job_id: str) -> Optional[DrawingProgress]:
+        """A snapshot of the job's progress, or None if no robot has reported any."""
+        with self._lock:
+            progress = self._progress.get(job_id)
+            if progress is None or progress.completed is None:
+                return None
+            return replace(progress)
 
     # -- introspection (admin) ---------------------------------------------- #
 
@@ -540,6 +587,13 @@ class _Coordinator:
                     exit_pose,
                 )
                 self.drawingDictionary[bot.name] = drawing_strokes
+                self._progress[qj.job.jobId] = DrawingProgress(
+                    job_id=qj.job.jobId,
+                    robot_name=bot.name,
+                    segments=canvas_engine.commands_to_segments(
+                        scaled_commands, qj.heading0
+                    ),
+                )
                 free.placed(canvas)
 
                 placed = True

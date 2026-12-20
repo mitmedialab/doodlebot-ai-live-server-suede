@@ -45,6 +45,7 @@ from .robot_models import (
     ClearedDrawings,
     ClearedJobs,
     DrawingJob,
+    DrawProgress,
     EnqueueDrawing,
     Markers,
     PlacementSettings,
@@ -87,6 +88,19 @@ async def get_markers(robot: Optional[str] = None) -> Markers:
 async def checkin(payload: CheckIn.Request) -> CheckInResponse:
     """Poll step: report pose/status, receive ``wait`` or a ``draw`` job."""
     return coordinator.check_in(payload)
+
+
+@router.post("/api/robots/progress", status_code=204)
+async def progress(payload: DrawProgress) -> None:
+    """Draw step: report which command the bot is on, so people can watch their
+    drawing appear. Optional: drawing works the same for a bot that never reports.
+
+    Must stay ``async``: listeners publish to SSE queues, which belong to the event
+    loop's thread."""
+    if not coordinator.report_progress(
+        payload.name, payload.jobId, payload.commandIndex
+    ):
+        raise HTTPException(status_code=404, detail="No such job for this robot")
 
 
 @router.get("/api/robots/canvases")

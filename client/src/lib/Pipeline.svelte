@@ -1,6 +1,8 @@
 <script lang="ts" module>
   import { WorkflowSection } from "./Workflow.svelte";
   import type { OverlayFilter } from "./color";
+  import type { DrawingProgress } from "./api";
+  import { updateLiveDrawing } from "./LiveDrawing.svelte";
 
   // The DoodleBot submit-a-sketch pipeline is just a sequence of states the
   // Workflow can be in. PipelineModel owns the three WorkflowSection instances
@@ -86,6 +88,7 @@
       this.combination.text = undefined;
       this.combination.frameText = undefined;
       this.combination.image = undefined; // no vectorized result yet
+      this.combination.drawing = undefined;
       this.combination.companions = []; // no paired images yet
       this.robot.status = "idle";
       this.robot.frameText = undefined;
@@ -215,6 +218,23 @@
         text: msg,
         accent,
       };
+      this.showDrawingStatus(); // the robot may have started already
+    }
+
+    // ── Drawing ─────────────────────────────────────────────────────────
+    /** The robot reported progress: fill the combined drawing in as it goes.
+     *  Separate from `state`, as it can arrive just before or after completion. */
+    drawingProgress(progress: DrawingProgress) {
+      this.combination.drawing = updateLiveDrawing(
+        this.combination.drawing,
+        progress,
+      );
+      this.showDrawingStatus();
+    }
+    private showDrawingStatus() {
+      const { drawing } = this.combination;
+      if (!drawing || this.state !== "complete") return;
+      this.robot.text = drawing.done ? "Finished!" : `Drawing ${drawing.percent}%`;
     }
   }
 

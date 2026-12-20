@@ -116,6 +116,12 @@ const chip = (h: number, s: number): ColorChip => ({
   fg: `hsl(${round(h, 1)} ${round(s, 1)}% 85%)`,
 });
 
+/** `hex` as ink on white paper: pale colors are darkened enough to be seen. */
+export function inkForHex(hex: string): string {
+  const { h, s, l } = hexToHsl(hex);
+  return `hsl(${round(h, 1)} ${round(s, 1)}% ${round(Math.min(l, 62), 1)}%)`;
+}
+
 /** The inline chip for `hex`, in its own hue. */
 export function chipForHex(hex: string): ColorChip {
   const { h, s } = hexToHsl(hex);

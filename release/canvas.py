@@ -238,6 +238,22 @@ def commands_to_strokes_with_pose(
     return strokes, Pose(x=x, y=y, headingDegrees=heading)
 
 
+def commands_to_segments(
+    commands: Sequence[Command], start_heading_deg: float = 0.0
+) -> list[Stroke]:
+    """The ink each command lays down, one entry per command in order: a polyline,
+    or an empty list for a command that draws nothing (a spin or a pen-up move).
+
+    Unlike ``commands_to_strokes``, which joins consecutive ink, indexes here line
+    up with the command list, so a robot's "I'm on command N" can be drawn."""
+    pose = Pose(x=0, y=0, headingDegrees=start_heading_deg)
+    segments: list[Stroke] = []
+    for cmd in commands:
+        strokes, pose = commands_to_strokes_with_pose([cmd], pose)
+        segments.append(strokes[0] if strokes else [])
+    return segments
+
+
 def replay_to_world(
     commands: Sequence[Command], start_x: float, start_y: float, heading_deg: float
 ) -> list[Stroke]:

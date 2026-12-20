@@ -1,3 +1,13 @@
+  /** How far the robot is through a sketch's drawing. */
+  export type DrawingProgress = {
+    color: string;
+    /** Commands finished; the robot is on the one at this index. */
+    completed: number;
+    /** Every command's ink (mm), empty for those that draw nothing. Only sent on
+     *  the first message about a drawing. */
+    segments?: [number, number][][];
+  };
+
   export type SSEPayload = {
     sketch: string;
     session: string;
@@ -6,6 +16,7 @@
     vectorization?: string;
     robot?: string;
     color?: string;
+    drawing?: DrawingProgress;
   };
 
   // The pages are served by the same server they talk to, so every request uses
