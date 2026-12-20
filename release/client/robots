@@ -1120,7 +1120,10 @@
             `<text x="${mx + fs * 0.7}" y="${my + fs * 0.4}" font-size="${fs * 0.8}" font-family="monospace" fill="#7a5c12">${m.id}</text>`,
           );
         });
-        (c.drawings || []).forEach((drawing, i) => {
+        // Ink takes the color of the region its robot is assigned to, as in the viewer.
+        (c.drawings || []).forEach((drawing) => {
+          const region = (c.regions || []).find((r) => r.robot === drawing.robot_name);
+          const ink = esc((region && region.color) || "#111");
 
           (drawing.strokes || []).forEach((stroke) => {
               
@@ -1134,7 +1137,7 @@
                 <polyline
                   points="${points}"
                   fill="none"
-                  stroke="#000"
+                  stroke="${ink}"
                   stroke-width="${sw * 2}"
                   stroke-linecap="round"
                   stroke-linejoin="round"
